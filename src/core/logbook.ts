@@ -103,7 +103,9 @@ export function cellRef(r: number, c: number) {
 
 /** Ô vuông có dấu X (mã 253) trong font Wingdings; ô trống của mẫu là "o". */
 const CROSS = "\u00fd";
-const CIRCLES = "\u0081\u0082\u0083\u0084\u0085"; // ①..⑤ trong font Wingdings
+// Font Wingdings: ①..⑤ nền trắng, và ❶..❺ nền đen cho giờ được chọn.
+const CIRCLES = "\u0081\u0082\u0083\u0084\u0085";
+const FILLED = "\u008c\u008d\u008e\u008f\u0090";
 
 /** Tìm vị trí các ô cần điền dựa vào chữ trong mẫu, để dùng được cả khi trường dời hàng, cột. */
 export function readLayout(sheet: Sheet): Layout {
@@ -205,8 +207,8 @@ export function buildPages(c: ClassRoom, sessions: Session[], h: LogHeader, l: L
       const hours = hoursOf(s);
       put("day", weekday(s.date));
       put("date", `${d}/${m}/${y.slice(2)}`);
-      if (part) put("part", (Object.keys(DAY_PARTS) as DayPart[]).map((k) => (k === part ? CROSS : "o")).join(""));
-      if (hours.length) put("hour", hours.reduce((t, n) => t.replace(CIRCLES[n - 1], CROSS), raw("hour")));
+      if (part) put("part", (Object.keys(DAY_PARTS) as DayPart[]).map((k) => (k === part ? CROSS : "o")).join("\n")); // mỗi ô một dòng, thẳng hàng với Sáng, Chiều, Tối
+      if (hours.length) put("hour", hours.reduce((t, n) => t.replace(CIRCLES[n - 1], FILLED[n - 1]), raw("hour")));
       put("total", hours.length || null);
       put("room", s.room);
       put("campus", s.campus);

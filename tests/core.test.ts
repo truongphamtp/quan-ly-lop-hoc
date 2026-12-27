@@ -301,7 +301,7 @@ describe("sổ đầu bài", () => {
     expect(h).toEqual({ lecturer: "Giảng Viên A", subject: "Lớp thử", subjectCode: "IB 404", classCode: "F" });
     const [a, b, ...rest] = buildPages(c, c.sessions, h, l);
     expect(rest).toEqual([]);
-    expect(a).toMatchObject({ A13: "5", B13: "31/12/26", D13: "oýo", E13: "ýý\u0083\n\u0084\u0085", F13: "2", G13: "301", H13: "HKN", I13: "3", J13: "Chương 1", M3: "Trang số: 01", M5: "Lớp: F" });
+    expect(a).toMatchObject({ A13: "5", B13: "31/12/26", D13: "o\ný\no", E13: "\u008c\u008d\u0083\n\u0084\u0085", F13: "2", G13: "301", H13: "HKN", I13: "3", J13: "Chương 1", M3: "Trang số: 01", M5: "Lớp: F" });
     expect(Object.keys(a).filter((k) => k.endsWith("14")).sort()).toEqual(["A14", "B14", "D14", "E14", "F14"]);
     // Tổng giờ tính riêng từng trang: 11 và 3 buổi, mỗi buổi 2 giờ.
     expect([l.sum, a.F25, b.F25]).toEqual(["F25", "22", "6"]);
