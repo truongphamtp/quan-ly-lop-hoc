@@ -67,6 +67,8 @@ fn patch_sheet(xml: &[u8], page: &Page, is_copy: bool) -> Result<Vec<u8>, String
     let mut reader = Reader::from_reader(xml);
     let mut w = Writer::new(Vec::with_capacity(xml.len() + 4096));
     let mut pending = BTreeMap::new();
+    // Ô chèn mới theo định dạng chung của hàng, giống khi gõ trực tiếp trong Excel.
+    let mut row_style = None;
     loop {
         let event = reader.read_event().map_err(bad)?;
         match event {
@@ -74,6 +76,7 @@ fn patch_sheet(xml: &[u8], page: &Page, is_copy: bool) -> Result<Vec<u8>, String
             Event::Start(e) if e.name().as_ref() == b"row" => {
                 let n = attr(&e, "r").and_then(|r| r.parse().ok()).unwrap_or(0);
                 pending = rows.remove(&n).unwrap_or_default();
+                row_style = attr(&e, "s");
                 w.write_event(Event::Start(e)).map_err(bad)?;
             }
             Event::Empty(e) if e.name().as_ref() == b"row" => {
@@ -81,9 +84,10 @@ fn patch_sheet(xml: &[u8], page: &Page, is_copy: bool) -> Result<Vec<u8>, String
                 match rows.remove(&n) {
                     None => w.write_event(Event::Empty(e)).map_err(bad)?,
                     Some(cells) => {
+                        let style = attr(&e, "s");
                         w.write_event(Event::Start(e)).map_err(bad)?;
                         for (r, t) in cells.values() {
-                            write_cell(&mut w, r, None, t)?;
+                            write_cell(&mut w, r, style.as_deref(), t)?;
                         }
                         w.write_event(Event::End(BytesEnd::new("row"))).map_err(bad)?;
                     }
@@ -91,7 +95,7 @@ fn patch_sheet(xml: &[u8], page: &Page, is_copy: bool) -> Result<Vec<u8>, String
             }
             Event::End(e) if e.name().as_ref() == b"row" => {
                 for (r, t) in std::mem::take(&mut pending).values() {
-                    write_cell(&mut w, r, None, t)?;
+                    write_cell(&mut w, r, row_style.as_deref(), t)?;
                 }
                 w.write_event(Event::End(e)).map_err(bad)?;
             }
@@ -100,7 +104,7 @@ fn patch_sheet(xml: &[u8], page: &Page, is_copy: bool) -> Result<Vec<u8>, String
                 // Ô chưa có trong mẫu phải được chèn đúng thứ tự cột.
                 while pending.first_key_value().is_some_and(|(c, _)| *c < col) {
                     let (_, (r, t)) = pending.pop_first().unwrap();
-                    write_cell(&mut w, r, None, t)?;
+                    write_cell(&mut w, r, row_style.as_deref(), t)?;
                 }
                 match pending.remove(&col) {
                     None => w.write_event(event).map_err(bad)?,

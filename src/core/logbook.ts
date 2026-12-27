@@ -86,6 +86,8 @@ export interface Layout {
   /** Vị trí hàng dữ liệu (tính từ 0). */
   rows: number[];
   cols: Partial<Record<Field, number>>;
+  /** Ô ghi tổng số giờ dạy của trang, ở dòng “Tổng (Total)”. */
+  sum: string | null;
   grid: Cell[][];
   head: { lecturer: string; subject: string; subjectCode: string; classCode: string; page: string };
   classPrefix: string;
@@ -129,6 +131,11 @@ export function readLayout(sheet: Sheet): Layout {
     problems.push("Không nhận ra các số giờ khoanh tròn trong mẫu, cần đánh dấu tay.");
   }
 
+  const last = rows[rows.length - 1];
+  const sumRow = grid.findIndex((r, i) => i > last && r.some((x) => /^tong( total)?$/.test(plain(text(x)))));
+  const sum = sumRow >= 0 && cols.total !== undefined ? cellRef(sumRow, cols.total) : null;
+  if (!sum) problems.push("Không tìm thấy dòng “Tổng (Total)” trong mẫu, tổng số giờ sẽ không được điền.");
+
   const isLabel = (r: number, c: number) => /^\(|:/.test(text(grid[r][c]));
   const locate = (test: (s: string) => boolean) => {
     for (let r = 0; r < headRow; r++) for (let c = 0; c < grid[r].length; c++) if (test(at(r, c))) return [r, c];
@@ -156,6 +163,7 @@ export function readLayout(sheet: Sheet): Layout {
     sheetName: sheet.name,
     rows,
     cols,
+    sum,
     grid,
     head: {
       subject: valueOf("ten mon hoc", "Tên môn học"),
@@ -206,6 +214,8 @@ export function buildPages(c: ClassRoom, sessions: Session[], h: LogHeader, l: L
       put("content", s.content);
       put("note", s.note);
     });
+    const total = sessions.slice(p * size, (p + 1) * size).reduce((t, s) => t + hoursOf(s).length, 0);
+    if (l.sum && total) page[l.sum] = String(total);
     pages.push(page);
   }
   return pages;

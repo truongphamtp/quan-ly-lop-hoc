@@ -303,6 +303,8 @@ describe("sổ đầu bài", () => {
     expect(rest).toEqual([]);
     expect(a).toMatchObject({ A13: "5", B13: "31/12/26", D13: "oýo", E13: "ýý\u0083\n\u0084\u0085", F13: "2", G13: "301", H13: "HKN", I13: "3", J13: "Chương 1", M3: "Trang số: 01", M5: "Lớp: F" });
     expect(Object.keys(a).filter((k) => k.endsWith("14")).sort()).toEqual(["A14", "B14", "D14", "E14", "F14"]);
+    // Tổng giờ tính riêng từng trang: 11 và 3 buổi, mỗi buổi 2 giờ.
+    expect([l.sum, a.F25, b.F25]).toEqual(["F25", "22", "6"]);
     expect([b.M3, b.A15, b.A16]).toEqual(["Trang số: 02", "5", undefined]);
     // Mẫu mới để trống phần giá trị vẫn tìm đúng ô.
     for (const [r, k] of [[4, 9], [5, 9], [4, 11]]) l.grid[r][k] = null;
