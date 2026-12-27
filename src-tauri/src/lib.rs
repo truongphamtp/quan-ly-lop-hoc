@@ -1,6 +1,6 @@
 mod store;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sheet::Sheet;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -74,6 +74,51 @@ async fn save_text(app: AppHandle, name: String, text: String) -> Result<Option<
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
+const DEFAULT_TEMPLATE: &[u8] = include_bytes!("../templates/so-dau-bai.xlsx");
+
+#[derive(Serialize)]
+struct Template {
+    custom: bool,
+    sheet: Sheet,
+}
+
+/// Mẫu sổ đầu bài đang dùng: của người dùng tải lên, hoặc mẫu có sẵn.
+#[tauri::command]
+fn load_template(store: State<Store>) -> Result<Template, String> {
+    let own = store.template()?;
+    Ok(Template {
+        custom: own.is_some(),
+        sheet: sheet::read(own.as_deref().unwrap_or(DEFAULT_TEMPLATE))?,
+    })
+}
+
+#[tauri::command]
+fn set_template(store: State<Store>, bytes: Option<Vec<u8>>) -> Result<(), String> {
+    store.set_template(bytes.as_deref())
+}
+
+#[tauri::command]
+fn load_profile(store: State<Store>) -> Result<String, String> {
+    store.profile()
+}
+
+#[tauri::command]
+fn save_profile(store: State<Store>, json: String) -> Result<(), String> {
+    store.set_profile(&json)
+}
+
+#[tauri::command]
+async fn save_logbook(app: AppHandle, name: String, sheet: String, pages: Vec<sheet::Page>) -> Result<Option<String>, String> {
+    let own = app.state::<Store>().template()?;
+    let data = sheet::fill(own.as_deref().unwrap_or(DEFAULT_TEMPLATE), &sheet, &pages)?;
+    let Some(p) = app.dialog().file().set_file_name(&name).blocking_save_file() else {
+        return Ok(None);
+    };
+    let path = p.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(&path, data).map_err(|e| format!("Không lưu được file: {e}"))?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
 /// Mở Finder và chọn sẵn file vừa lưu.
 #[tauri::command]
 fn reveal(path: String) -> Result<(), String> {
@@ -109,7 +154,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            load_classes, save_class, delete_class, list_backups, read_sheet, save_sheets, save_text, reveal, take_opened
+            load_classes, save_class, delete_class, list_backups, read_sheet, save_sheets, save_text, reveal, take_opened,
+            load_template, set_template, load_profile, save_profile, save_logbook
         ])
         .build(tauri::generate_context!())
         .expect("không khởi động được ứng dụng")

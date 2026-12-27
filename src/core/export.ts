@@ -1,7 +1,7 @@
 import type { Cell, ClassRoom, Column, Sheet } from "./types";
 import { scoreStudent, scoreClass } from "./score";
 import { codeFromName, findHeader, text } from "./roster";
-import { baseName, plain, round } from "./util";
+import { baseName, isoToVn, plain, round } from "./util";
 
 export interface Template {
   fileName: string;
@@ -151,4 +151,25 @@ export function gradebookSheet(c: ClassRoom): Sheet {
       ]),
     ],
   };
+}
+
+/** Bảng điểm danh gửi sinh viên theo dõi. Chỉ gồm các buổi đã điểm danh, không có ngày sinh. */
+export function attendanceSheet(c: ClassRoom): Sheet {
+  const taken = c.sessions.map((s, i) => ({ s, i })).filter((x) => x.s.taken);
+  const code = { absent: "V", excused: "P", late: "M" };
+  const rows: Cell[][] = [
+    ["STT", "Mã sinh viên", "Họ lót", "Tên", ...taken.map(({ s, i }) => `Buổi ${i + 1}\n${isoToVn(s.date)}`), "Vắng", "Có phép", "Muộn", "Điểm cộng", "Điểm chuyên cần"],
+    ...scoreClass(c).map(({ student: s, attendance: a, bonusTotal }, n): Cell[] => [
+      n + 1, s.id, s.last, s.first,
+      ...taken.map(({ s: ses }) => {
+        if (s.joined && ses.date < s.joined) return "-";
+        const m = c.marks[ses.id]?.[s.id];
+        return m ? code[m] + (a.waived.includes(ses.id) ? "*" : "") : null;
+      }),
+      a.absent, a.excused, a.late, bonusTotal, round(a.score, 2),
+    ]),
+    [],
+    [null, "Ghi chú: V = vắng, P = có phép, M = muộn, ô trống = có mặt, * = lần nghỉ được miễn trừ điểm, - = chưa vào lớp."],
+  ];
+  return { name: "Điểm danh", rows };
 }

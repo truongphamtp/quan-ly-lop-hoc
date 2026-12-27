@@ -1,5 +1,5 @@
 import type { Cell, ClassRoom, Session, Sheet, Student } from "./types";
-import { baseName, newId, plain } from "./util";
+import { baseName, newId, plain, today } from "./util";
 
 export interface RosterRow {
   id: string;
@@ -113,7 +113,7 @@ export function diffRoster(c: ClassRoom, r: Roster): RosterDiff {
   // File không có cột buổi học nào thì không coi là lịch đã bị xoá.
   const gone = r.sessions.length ? c.sessions.filter((s) => !want.has(sKey(s))) : [];
   const hasData = (s: Session) =>
-    s.taken || Object.keys(c.marks[s.id] ?? {}).length > 0 || c.bonuses.some((b) => b.sessionId === s.id);
+    s.taken || !!(s.campus || s.room || s.content || s.note || s.hours) || Object.keys(c.marks[s.id] ?? {}).length > 0 || c.bonuses.some((b) => b.sessionId === s.id);
   return {
     added: r.students.filter((s) => !current.has(s.id)),
     removed,
@@ -131,6 +131,12 @@ export function diffRoster(c: ClassRoom, r: Roster): RosterDiff {
   };
 }
 
+export function setStatus(s: Student, status: Student["status"]) {
+  s.status = status;
+  if (status === "withdrawn") s.withdrawn = today();
+  else delete s.withdrawn;
+}
+
 export interface ApplyOptions {
   removeMissing: boolean;
   syncSessions: boolean;
@@ -141,8 +147,8 @@ export interface ApplyOptions {
 export function applyRoster(c: ClassRoom, r: Roster, o: ApplyOptions) {
   const d = diffRoster(c, r);
   const byId = new Map(c.students.map((s) => [s.id, s]));
-  if (o.removeMissing) for (const s of d.removed) byId.get(s.id)!.status = "withdrawn";
-  for (const s of d.restored) byId.get(s.id)!.status = "active";
+  if (o.removeMissing) for (const s of d.removed) setStatus(byId.get(s.id)!, "withdrawn");
+  for (const s of d.restored) setStatus(byId.get(s.id)!, "active");
   for (const { after } of d.changed) {
     const s = byId.get(after.id)!;
     s.last = after.last;

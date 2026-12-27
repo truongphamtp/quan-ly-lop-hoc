@@ -8,6 +8,8 @@ export interface Student {
   status: "active" | "withdrawn";
   /** Ngày vào lớp (yyyy-mm-dd). Các buổi trước ngày này không tính chuyên cần. */
   joined?: string;
+  /** Ngày huỷ lớp (yyyy-mm-dd). */
+  withdrawn?: string;
 }
 
 export interface Session {
@@ -16,6 +18,13 @@ export interface Session {
   time: string;
   /** Đã điểm danh. */
   taken: boolean;
+  /** Thông tin cho sổ đầu bài. */
+  campus?: string;
+  room?: string;
+  content?: string;
+  note?: string;
+  /** Giờ thứ mấy trong buổi; không có thì suy từ giờ học. */
+  hours?: number[];
 }
 
 export interface Bonus {
@@ -90,6 +99,8 @@ export interface ClassRoom {
   grades: Record<string, Record<string, number>>; // cột hoặc bài → sinh viên → điểm
   rules: Rules;
   exports: ExportRecord[];
+  /** Thông tin đầu trang sổ đầu bài đã sửa tay. */
+  logbook?: { subject: string; subjectCode: string; classCode: string };
 }
 
 export type Cell = string | number | boolean | null;

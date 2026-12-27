@@ -3,7 +3,10 @@ import { attendance } from "../core/score";
 import type { ClassRoom, Mark } from "../core/types";
 import { fmt, isoToVn, newId, plain, today } from "../core/util";
 import type { ViewProps } from "./App";
-import { NumInput } from "./kit";
+import * as api from "../api";
+import { attendanceSheet } from "../core/export";
+import { CAMPUSES } from "../core/logbook";
+import { NumInput, TextInput, useUi } from "./kit";
 import { StudentDialog } from "./StudentDialog";
 import { SessionDialog } from "./SessionDialog";
 
@@ -26,6 +29,7 @@ function initialSession(c: ClassRoom) {
 }
 
 export function AttendanceView({ c, update }: ViewProps) {
+  const ui = useUi();
   const [picked, setPicked] = useState(() => initialSession(c) ?? "");
   const [mode, setMode] = useState<"session" | "matrix">("session");
   const [query, setQuery] = useState("");
@@ -58,6 +62,17 @@ export function AttendanceView({ c, update }: ViewProps) {
       else delete all[sid];
       d.sessions[index].taken = true;
     });
+
+  const exportExcel = async () => {
+    try {
+      const saved = await api.saveSheets([{ name: `Diem_danh_${c.code || c.name}.xlsx`, sheet: attendanceSheet(c) }]);
+      if (!saved) return;
+      ui.toast("Đã lưu bảng điểm danh.");
+      await api.reveal(saved[0]);
+    } catch (e) {
+      ui.toast(api.message(e), true);
+    }
+  };
 
   const dialogs = (
     <>
@@ -95,6 +110,7 @@ export function AttendanceView({ c, update }: ViewProps) {
       <div className="pane">
         <div className="bar row">
           <input className="grow" type="search" placeholder="Tìm theo tên (không cần dấu) hoặc mã sinh viên" aria-label="Tìm sinh viên" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <button disabled={!c.sessions.some((s) => s.taken)} title="Bảng vắng, muộn, có phép của cả lớp để gửi sinh viên" onClick={exportExcel}>Xuất Excel…</button>
           {mode === "session" && (
             <>
               <label className="row"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /><span>Chỉ người vắng, muộn</span></label>
@@ -114,6 +130,15 @@ export function AttendanceView({ c, update }: ViewProps) {
               <span className="dim">Mỗi lần bấm + cộng</span>
               <NumInput label="Số điểm cộng mỗi lần bấm" value={points} min={0.1} max={100} onChange={(v) => setPoints(v!)} />
               <input aria-label="Lý do cộng điểm" placeholder="Lý do" style={{ width: 130 }} value={reason} onChange={(e) => setReason(e.target.value)} />
+            </div>
+            <div className="bar row" key={session.id}>
+              <span className="dim">Địa điểm</span>
+              <select aria-label="Địa điểm" value={session.campus ?? ""} onChange={(e) => update((d) => void (d.sessions[index].campus = e.target.value))}>
+                <option value="">Chọn…</option>
+                {CAMPUSES.map((x) => <option key={x}>{x}</option>)}
+              </select>
+              <TextInput label="Phòng học" placeholder="Phòng" style={{ width: 80 }} value={session.room ?? ""} onChange={(v) => update((d) => void (d.sessions.find((s) => s.id === session.id)!.room = v))} />
+              <TextInput label="Nội dung bài giảng" placeholder="Nội dung bài giảng (cho sổ đầu bài)" className="grow" value={session.content ?? ""} onChange={(v) => update((d) => void (d.sessions.find((s) => s.id === session.id)!.content = v))} />
             </div>
             <div className="scroll">
               <table>

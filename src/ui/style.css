@@ -109,6 +109,8 @@ tbody tr:hover td { background: var(--bg); }
 .note { border-radius: 8px; padding: 9px 12px; background: var(--amber-soft); color: var(--amber); }
 .note.bad { background: var(--red-soft); color: var(--red); } .note.ok { background: var(--accent-soft); color: var(--accent); }
 .note ul, .plainlist { margin: 0; padding-left: 18px; }
+.hours button { padding: 3px 7px; }
+td.warn input { border-color: var(--amber); }
 
 .drop { display: block; border: 1.5px dashed var(--dim); border-radius: 10px; padding: 22px; text-align: center; background: var(--panel); }
 .drop.over, .drop:hover { border-color: var(--accent); background: var(--accent-soft); }
@@ -122,3 +124,7 @@ tbody tr:hover td { background: var(--bg); }
 .modal footer { padding: 12px 18px; border-top: 1px solid var(--line); justify-content: flex-end; }
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); border-radius: 8px; padding: 9px 16px; z-index: 20; max-width: 80vw; }
 .toast.error { background: var(--red); color: var(--panel); }
+.grid4 { display: grid; grid-template-columns: 1.3fr 1.6fr 1fr .7fr; grid-gap: 12px 16px; }
+.filebtn { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; white-space: nowrap; }
+.filebtn:hover { border-color: var(--dim); } .filebtn:focus-within { box-shadow: 0 0 0 2px var(--accent); }
+.filebtn input { position: absolute; opacity: 0; width: 1px; height: 1px; }

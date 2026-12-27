@@ -1,4 +1,7 @@
 //! Đọc file .xls/.xlsx thành lưới ô đơn giản và ghi lưới ô ra .xlsx.
+mod fill;
+pub use fill::{fill, Page};
+
 use calamine::{open_workbook_auto_from_rs, Data, Reader};
 use rust_xlsxwriter::{Format, Workbook};
 use serde::{Deserialize, Serialize};
@@ -76,6 +79,7 @@ pub fn write(sheet: &Sheet) -> Result<Vec<u8>, String> {
     let run = |ws: &mut rust_xlsxwriter::Worksheet| -> Result<(), rust_xlsxwriter::XlsxError> {
         ws.set_name(&sheet.name)?;
         let bold = Format::new().set_bold();
+        let wrapped = Format::new().set_bold().set_text_wrap();
         for (r, row) in sheet.rows.iter().enumerate() {
             for (c, cell) in row.iter().enumerate() {
                 let (r, c) = (r as u32, c as u16);
@@ -88,7 +92,7 @@ pub fn write(sheet: &Sheet) -> Result<Vec<u8>, String> {
                         ws.write_number(r, c, *n)?;
                     }
                     Cell::Str(s) if r == 0 => {
-                        ws.write_string_with_format(r, c, s, &bold)?;
+                        ws.write_string_with_format(r, c, s, if s.contains('\n') { &wrapped } else { &bold })?;
                     }
                     Cell::Str(s) => {
                         ws.write_string(r, c, s)?;

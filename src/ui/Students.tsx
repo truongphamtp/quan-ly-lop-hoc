@@ -1,6 +1,6 @@
 import { useState } from "react";
 import * as api from "../api";
-import { applyRoster, diffRoster, parseRoster, type Roster } from "../core/roster";
+import { applyRoster, diffRoster, parseRoster, setStatus, type Roster } from "../core/roster";
 import type { Student } from "../core/types";
 import { isoToVn, plain, today } from "../core/util";
 import type { ViewProps } from "./App";
@@ -16,10 +16,10 @@ export function StudentsView({ c, update }: ViewProps) {
   const match = (s: Student) => !q || plain(`${s.last} ${s.first}`).includes(q) || s.id.includes(query.trim());
   const active = c.students.filter((s) => s.status === "active");
   const gone = c.students.filter((s) => s.status === "withdrawn");
-  const setStatus = (id: string, status: Student["status"]) => update((d) => void (d.students.find((s) => s.id === id)!.status = status));
+  const change = (id: string, status: Student["status"]) => update((d) => setStatus(d.students.find((s) => s.id === id)!, status));
   const withdraw = async (s: Student) => {
     const ok = await ui.ask({ title: "Chuyển sang “Đã huỷ lớp”?", text: `${s.last} ${s.first} sẽ không còn trong điểm danh và bảng điểm. Dữ liệu cũ vẫn được giữ và khôi phục được.`, ok: "Chuyển" });
-    if (ok) setStatus(s.id, "withdrawn");
+    if (ok) change(s.id, "withdrawn");
   };
   const table = (list: Student[], isGone: boolean) => (
     <div className="tablebox">
@@ -32,7 +32,7 @@ export function StudentsView({ c, update }: ViewProps) {
               <td><button className="link" onClick={() => setDetail(s.id)}>{s.last} <b>{s.first}</b></button></td>
               <td className="id">{s.id}</td><td>{s.dob}</td>
               <td className="dim">{s.joined ? isoToVn(s.joined) : "Từ đầu"}</td>
-              <td className="n">{isGone ? <button onClick={() => setStatus(s.id, "active")}>Khôi phục</button> : <button onClick={() => withdraw(s)}>Huỷ lớp</button>}</td>
+              <td className="n">{isGone ? <button onClick={() => change(s.id, "active")}>Khôi phục</button> : <button onClick={() => withdraw(s)}>Huỷ lớp</button>}</td>
             </tr>
           ))}
         </tbody>

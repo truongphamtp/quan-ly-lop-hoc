@@ -5,6 +5,10 @@ import { applyRoster, codeFromName, diffRoster, parseRoster } from "../src/core/
 import { attendance, scoreStudent } from "../src/core/score";
 import { buildSheet, fillTemplate, guessColumn, outputName, parseTemplate, recordExport } from "../src/core/export";
 import type { ClassRoom, Mark, Sheet } from "../src/core/types";
+import { buildPages, cellRef, dayPart, defaultHeader, defaultHours, presentCount, readLayout, weekday } from "../src/core/logbook";
+import { attendanceSheet } from "../src/core/export";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { parseNum, plain, round } from "../src/core/util";
 
 const rosterSheet = (ids: string[], dates = ["31/12/2026", "07/01/2027", "09/01/2027", "14/01/2027"]): Sheet => ({
@@ -264,4 +268,55 @@ it("tạo lớp được từ cấu hình đã bị đóng băng", () => {
   });
   const c = createClass({ name: "A", code: "", term: "", roster: null, ...cfg });
   expect([c.columns.length, c.rules.bonusTargets.length]).toEqual([2, 0]);
+});
+
+describe("sổ đầu bài", () => {
+  const ses = (time: string, date = "2026-12-31") => ({ id: "x", date, time, taken: false });
+  it("thứ, buổi và giờ suy từ lịch", () => {
+    expect([weekday("2026-12-31"), weekday("2027-01-09"), weekday("2027-01-10")]).toEqual(["5", "7", "CN"]);
+    expect(["07:00-09:00", "13:00-15:00", "17:45-21:00", ""].map((t) => dayPart(ses(t)))).toEqual(["morning", "afternoon", "evening", null]);
+    expect(["07:00-09:00", "09:15-11:15", "13:00-15:00", "15:15-17:15", "07:00-10:15", "17:45-21:00", ""].map((t) => defaultHours(ses(t)))).toEqual([[1, 2], [3, 4], [1, 2], [3, 4], [1, 2, 3], [1, 2, 3], []]);
+    expect([cellRef(12, 0), cellRef(0, 26)]).toEqual(["A13", "AA1"]);
+  });
+  it("số có mặt: muộn vẫn tính, người huỷ sau buổi đó vẫn tính", () => {
+    const c = make();
+    expect(presentCount(c, c.sessions[0])).toBeNull();
+    c.sessions.forEach((s) => (s.taken = true));
+    mark(c, "101", ["late", "absent", "excused"]);
+    expect(c.sessions.map((s) => presentCount(c, s))).toEqual([3, 2, 2, 3]);
+    Object.assign(c.students[1], { status: "withdrawn", withdrawn: "2027-01-08" });
+    expect(c.sessions.map((s) => presentCount(c, s))).toEqual([3, 2, 1, 2]);
+  });
+  const bin = "src-tauri/target/debug/sheet";
+  it.skipIf(!existsSync(bin))("nhận ra mẫu thật và chia trang", () => {
+    const l = readLayout(JSON.parse(execFileSync(bin, ["read"], { input: readFileSync("src-tauri/templates/so-dau-bai.xlsx") }).toString()));
+    expect(l.problems).toEqual([]);
+    expect([l.rows.length, l.rows[0]]).toEqual([11, 12]);
+    expect(l.head).toEqual({ subject: "J5", lecturer: "J6", subjectCode: "L5", classCode: "M5", page: "M3" });
+    expect(l.cols).toEqual({ day: 0, date: 1, part: 3, hour: 4, total: 5, room: 6, campus: 7, present: 8, content: 9, note: 12 });
+    const c = make();
+    c.sessions = Array.from({ length: 14 }, (_, i) => ({ ...ses("13:00-15:00"), id: `s${i}` }));
+    Object.assign(c.sessions[0], { campus: "HKN", room: "301", content: "Chương 1", taken: true });
+    const h = defaultHeader(c, "Giảng Viên A");
+    expect(h).toEqual({ lecturer: "Giảng Viên A", subject: "Lớp thử", subjectCode: "IB 404", classCode: "F" });
+    const [a, b, ...rest] = buildPages(c, c.sessions, h, l);
+    expect(rest).toEqual([]);
+    expect(a).toMatchObject({ A13: "5", B13: "31/12/26", D13: "oýo", E13: "ýý\u0083\n\u0084\u0085", F13: "2", G13: "301", H13: "HKN", I13: "3", J13: "Chương 1", M3: "Trang số: 01", M5: "Lớp: F" });
+    expect(Object.keys(a).filter((k) => k.endsWith("14")).sort()).toEqual(["A14", "B14", "D14", "E14", "F14"]);
+    expect([b.M3, b.A15, b.A16]).toEqual(["Trang số: 02", "5", undefined]);
+    // Mẫu mới để trống phần giá trị vẫn tìm đúng ô.
+    for (const [r, k] of [[4, 9], [5, 9], [4, 11]]) l.grid[r][k] = null;
+    expect(readLayout({ name: l.sheetName, rows: l.grid }).head).toEqual(l.head);
+    expect(() => readLayout(rosterSheet(["1"]))).toThrow();
+  });
+});
+
+it("bảng điểm danh gửi sinh viên: chỉ buổi đã điểm danh, không có ngày sinh", () => {
+  const c = make();
+  mark(c, "101", ["absent", "absent", "late"]);
+  c.sessions.slice(0, 3).forEach((s) => (s.taken = true));
+  const { rows } = attendanceSheet(c);
+  expect(rows[0].slice(4, 8)).toEqual(["Buổi 1\n31/12/2026", "Buổi 2\n07/01/2027", "Buổi 3\n09/01/2027", "Vắng"]);
+  expect(rows[1].slice(4)).toEqual(["V*", "V", "M", 2, 0, 1, 0, 9]);
+  expect(JSON.stringify(rows)).not.toContain("01/01/2006");
 });

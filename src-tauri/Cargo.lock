@@ -2249,7 +2249,7 @@ dependencies = [
 
 [[package]]
 name = "quan-ly-lop-hoc"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2668,9 +2668,11 @@ name = "sheet"
 version = "0.1.0"
 dependencies = [
  "calamine",
+ "quick-xml 0.37.5",
  "rust_xlsxwriter",
  "serde",
  "serde_json",
+ "zip",
 ]
 
 [[package]]

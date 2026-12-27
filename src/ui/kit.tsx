@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { fmt, parseNum } from "../core/util";
 
 export function Modal(p: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
@@ -176,3 +176,25 @@ export const Field = (p: { label: string; hint?: string; children: ReactNode }) 
     {p.hint && <small>{p.hint}</small>}
   </label>
 );
+
+/** Ô chữ: ghi sau khi ngừng gõ một chút hoặc khi rời ô, để “Hoàn tác” không lùi từng ký tự. */
+export function TextInput({ value, onChange, label, ...rest }: { value: string; onChange: (v: string) => void; label: string; placeholder?: string; className?: string; style?: CSSProperties; list?: string }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const latest = useRef({ draft, value, onChange });
+  latest.current = { draft, value, onChange };
+  const commit = () => {
+    const { draft: d, value: v, onChange: f } = latest.current;
+    if (d === null) return;
+    if (d !== v) f(d);
+    setDraft(null);
+  };
+  useEffect(() => {
+    if (draft === null) return;
+    const t = setTimeout(() => {
+      const { value: v, onChange: f } = latest.current;
+      if (draft !== v) f(draft);
+    }, 500);
+    return () => clearTimeout(t);
+  }, [draft]);
+  return <input {...rest} aria-label={label} value={draft ?? value} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />;
+}

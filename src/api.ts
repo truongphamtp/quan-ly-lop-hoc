@@ -47,6 +47,30 @@ export async function saveText(name: string, text: string): Promise<string | nul
   return useDev ? name : invoke("save_text", { name, text });
 }
 
+export interface Profile {
+  lecturer: string;
+}
+export async function loadProfile(): Promise<Profile> {
+  const x = JSON.parse(useDev ? (localStorage.profile ?? "{}") : await invoke<string>("load_profile"));
+  return { lecturer: typeof x?.lecturer === "string" ? x.lecturer : "" };
+}
+export async function saveProfile(p: Profile): Promise<void> {
+  if (useDev) return void (localStorage.profile = JSON.stringify(p));
+  await invoke("save_profile", { json: JSON.stringify(p) });
+}
+
+export async function loadTemplate(): Promise<{ custom: boolean; sheet: Sheet }> {
+  return useDev ? dev("template", "") : invoke("load_template");
+}
+/** null = quay về mẫu có sẵn. */
+export async function setTemplate(file: File | null): Promise<void> {
+  const bytes = file && Array.from(new Uint8Array(await file.arrayBuffer()));
+  if (!useDev) await invoke("set_template", { bytes });
+}
+export async function saveLogbook(name: string, sheet: string, pages: Record<string, string>[]): Promise<string | null> {
+  return useDev ? dev("logbook", JSON.stringify({ name, sheet, pages })) : invoke("save_logbook", { name, sheet, pages });
+}
+
 export const reveal = async (path: string) => {
   if (!useDev) await invoke("reveal", { path });
 };

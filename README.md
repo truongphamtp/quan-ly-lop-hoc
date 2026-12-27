@@ -12,6 +12,8 @@
 6. **Xuất điểm**: kéo file `CLASS_….xls` vào, xem cảnh báo, xuất `.xlsx`. Cột đã xuất được khoá điểm.
 7. **Học kỳ**: lớp được gom theo học kỳ ở cột bên trái. Bấm **Lưu trữ** khi hết kỳ, dữ liệu vẫn giữ nguyên.
 8. **Sao lưu**: lưu lớp ra file `.qll`. Bấm đúp file để mở lại trong ứng dụng.
+9. **Xuất Excel** trong Điểm danh: bảng theo dõi vắng, muộn để gửi sinh viên.
+10. **Sổ đầu bài**: điền vào đúng file mẫu của trường. Hết chỗ thì thêm trang tính giống hệt. Trường đổi mẫu thì tải mẫu mới lên.
 
 Dữ liệu nằm trong `~/Library/Application Support/vn.quanlylophoc.app`, mỗi lớp một file, có bản sao lưu theo ngày.
 

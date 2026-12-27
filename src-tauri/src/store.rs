@@ -113,6 +113,45 @@ impl Store {
         Ok(out)
     }
 
+    fn template_path(&self) -> PathBuf {
+        self.root.join("so-dau-bai.xlsx")
+    }
+
+    /// Mẫu sổ đầu bài do người dùng tải lên, nếu có.
+    pub fn template(&self) -> Result<Option<Vec<u8>>, String> {
+        let p = self.template_path();
+        if !p.exists() {
+            return Ok(None);
+        }
+        fs::read(p).map(Some).map_err(err("Không đọc được mẫu sổ đầu bài"))
+    }
+
+    /// None = quay về mẫu có sẵn trong ứng dụng.
+    pub fn set_template(&self, data: Option<&[u8]>) -> Result<(), String> {
+        let p = self.template_path();
+        match data {
+            Some(d) => {
+                fs::create_dir_all(&self.root).map_err(err("Không lưu được mẫu"))?;
+                write_atomic(&p, d).map_err(err("Không lưu được mẫu"))
+            }
+            None if p.exists() => fs::remove_file(p).map_err(err("Không bỏ được mẫu")),
+            None => Ok(()),
+        }
+    }
+
+    pub fn profile(&self) -> Result<String, String> {
+        let p = self.root.join("profile.json");
+        if !p.exists() {
+            return Ok("{}".into());
+        }
+        fs::read_to_string(p).map_err(err("Không đọc được thông tin giảng viên"))
+    }
+
+    pub fn set_profile(&self, json: &str) -> Result<(), String> {
+        fs::create_dir_all(&self.root).map_err(err("Không lưu được thông tin giảng viên"))?;
+        write_atomic(&self.root.join("profile.json"), json.as_bytes()).map_err(err("Không lưu được thông tin giảng viên"))
+    }
+
     /// Không xoá hẳn: chuyển sang thư mục "deleted".
     pub fn delete(&self, id: &str) -> Result<(), String> {
         let path = self.file(id)?;
@@ -162,6 +201,20 @@ mod tests {
         s.delete("a-1").unwrap();
         assert!(s.load_all().unwrap().is_empty());
         assert!(s.root.join("deleted/a-1.json").exists());
+    }
+
+    #[test]
+    fn mau_va_thong_tin_giang_vien() {
+        let s = Store::new(tmp("tpl"));
+        assert_eq!(s.template().unwrap(), None);
+        s.set_template(Some(b"abc")).unwrap();
+        assert_eq!(s.template().unwrap(), Some(b"abc".to_vec()));
+        s.set_template(None).unwrap();
+        s.set_template(None).unwrap();
+        assert_eq!(s.template().unwrap(), None);
+        assert_eq!(s.profile().unwrap(), "{}");
+        s.set_profile("{\"a\":1}").unwrap();
+        assert_eq!(s.profile().unwrap(), "{\"a\":1}");
     }
 
     #[test]

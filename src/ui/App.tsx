@@ -8,6 +8,7 @@ import { AttendanceView } from "./Attendance";
 import { ExportView } from "./Export";
 import { GradesView } from "./Grades";
 import { FileDrop, Modal, UiProvider, useUi } from "./kit";
+import { LogbookView } from "./Logbook";
 import { NewClassDialog } from "./NewClass";
 import { SettingsView } from "./Settings";
 import { StudentsView } from "./Students";
@@ -23,6 +24,7 @@ const TABS = [
   ["grades", "Bảng điểm"],
   ["students", "Sinh viên"],
   ["export", "Xuất điểm"],
+  ["logbook", "Sổ đầu bài"],
   ["settings", "Quy định & cài đặt"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
@@ -251,6 +253,7 @@ function Shell() {
             {tab === "grades" && <GradesView key={c.id} c={c} update={update} />}
             {tab === "students" && <StudentsView key={c.id} c={c} update={update} />}
             {tab === "export" && <ExportView key={c.id} c={c} update={update} />}
+            {tab === "logbook" && <LogbookView key={c.id} c={c} update={update} />}
             {tab === "settings" && <SettingsView key={c.id} c={c} update={update} onDelete={remove} />}
           </>
         ) : (
