@@ -51,12 +51,12 @@ export function StudentDialog({ c, update, id, onClose }: ViewProps & { id: stri
           <h3>Chuyên cần</h3>
           <p>
             {fmt(c.rules.base)} − {fmt(a.deduction)} = <b>{fmt(a.score)}</b>
-            <span className="dim"> ({a.countedAbsent} vắng, {a.countedLate} muộn tính thành {fmt(a.lateAsAbsent)} vắng, {a.countedExcused} có phép; không gồm buổi miễn trừ)</span>
+            <span className="dim"> ({a.countedAbsent} vắng, {a.countedLate} muộn tính thành {fmt(a.lateAsAbsent)} vắng, {a.countedExcused} có phép)</span>{a.waived.length > 0 && <span className="dim">. Đã miễn {a.waived.length} lần nghỉ đầu.</span>}
           </p>
           {marked.length > 0 && (
             <div className="wrap">
               {marked.map(({ x, i, m }) => (
-                <span key={x.id} className={"tag " + m}>Buổi {i + 1} ({isoToVn(x.date).slice(0, 5)}): {MARKS.find((k) => k[0] === m)![1].toLowerCase()}{x.exempt && ", miễn trừ"}</span>
+                <span key={x.id} className={"tag " + m}>Buổi {i + 1} ({isoToVn(x.date).slice(0, 5)}): {MARKS.find((k) => k[0] === m)![1].toLowerCase()}{a.waived.includes(x.id) && ", được miễn"}</span>
               ))}
             </div>
           )}

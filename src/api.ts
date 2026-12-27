@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import type { ClassRoom, Sheet } from "./core/types";
 
 const inApp = "__TAURI_INTERNALS__" in window;
@@ -49,5 +50,14 @@ export async function saveText(name: string, text: string): Promise<string | nul
 export const reveal = async (path: string) => {
   if (!useDev) await invoke("reveal", { path });
 };
+
+/** Nhận nội dung các file .qll được mở từ Finder, kể cả file làm ứng dụng khởi động. */
+export function onOpenedFiles(cb: (texts: string[]) => void, fail: (e: unknown) => void): () => void {
+  if (useDev) return () => {};
+  const take = () => invoke<string[]>("take_opened").then((t) => void (t.length && cb(t)), fail);
+  const stop = listen("opened-files", take);
+  stop.then(take, fail);
+  return () => void stop.then((f) => f());
+}
 
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));

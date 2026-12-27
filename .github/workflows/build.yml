@@ -3,6 +3,7 @@ name: Tạo bản cài macOS
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md"]
   workflow_dispatch:
 
 permissions:
@@ -13,15 +14,24 @@ jobs:
     # Máy Intel: hàng chờ máy Apple Silicon hay quá tải. Vẫn tạo bản universal cho cả hai loại chip.
     runs-on: macos-15-intel
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: rust-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: rust-
       - run: npm ci
       - run: npm test
+      # Bản cài cũ trong bộ nhớ đệm không được lẫn vào bản mới.
+      - run: rm -rf src-tauri/target/universal-apple-darwin/release/bundle
       - run: npx tauri build --target universal-apple-darwin
       - run: cargo test --manifest-path src-tauri/Cargo.toml --workspace
       - name: Kiểm tra bản cài
@@ -29,6 +39,7 @@ jobs:
           APP="$(ls -d src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)"
           lipo -archs "$APP/Contents/MacOS/quan-ly-lop-hoc"
           test "$(plutil -extract LSMinimumSystemVersion raw "$APP/Contents/Info.plist")" = "11.0"
+          plutil -extract CFBundleDocumentTypes json -o - "$APP/Contents/Info.plist" | grep -q qll
           codesign --verify --deep --strict "$APP"
       - uses: actions/upload-artifact@v4
         with:

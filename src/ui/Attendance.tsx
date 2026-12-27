@@ -87,7 +87,7 @@ export function AttendanceView({ c, update }: ViewProps) {
         {c.sessions.map((s, i) => (
           <button key={s.id} className={mode === "session" && i === index ? "on" : ""} onClick={() => { setPicked(s.id); setMode("session"); }}>
             Buổi {i + 1} · {isoToVn(s.date).slice(0, 5)}
-            <small>{[s.taken ? "Đã điểm danh" : "Chưa điểm danh", s.exempt && "miễn trừ"].filter(Boolean).join(", ")}</small>
+            <small>{s.taken ? "Đã điểm danh" : "Chưa điểm danh"}</small>
           </button>
         ))}
         <button className="link" onClick={() => setEditSession("new")}>Thêm buổi học…</button>
@@ -149,7 +149,7 @@ export function AttendanceView({ c, update }: ViewProps) {
                         </td>
                         <td>
                           {a.absent + a.late + a.excused === 0 ? <span className="dim">Đủ</span> : (
-                            <span className={c.rules.warnAt > 0 && a.equivalent >= c.rules.warnAt ? "tag absent" : "dim"}>
+                            <span className={c.rules.warnAt > 0 && a.actual >= c.rules.warnAt ? "tag absent" : "dim"}>
                               {[a.absent && `${a.absent} vắng`, a.late && `${a.late} muộn`, a.excused && `${a.excused} phép`].filter(Boolean).join(", ")}
                             </span>
                           )}
@@ -182,7 +182,7 @@ export function AttendanceView({ c, update }: ViewProps) {
                       <td className="pin"><button className="link" onClick={() => setDetail(s.id)}>{s.last} <b>{s.first}</b></button></td>
                       {c.sessions.map((ses) => {
                         const m = c.marks[ses.id]?.[s.id];
-                        return <td key={ses.id} className="c">{m ? <span className={"tag " + m}>{MARKS.find((x) => x[0] === m)![2]}</span> : <span className="dim">{ses.taken ? "·" : ""}</span>}</td>;
+                        return <td key={ses.id} className="c">{m ? <span className={"tag " + (a.waived.includes(ses.id) ? "waived" : m)} title={a.waived.includes(ses.id) ? "Được miễn trừ điểm" : undefined}>{MARKS.find((x) => x[0] === m)![2]}</span> : <span className="dim">{ses.taken ? "·" : ""}</span>}</td>;
                       })}
                       <td className="n">{fmt(a.equivalent)}</td>
                       <td className="n final">{fmt(a.score)}</td>
@@ -191,7 +191,7 @@ export function AttendanceView({ c, update }: ViewProps) {
                 })}
               </tbody>
             </table>
-            <p className="dim" style={{ padding: "10px 16px" }}>V: vắng, P: có phép, M: muộn. Dấu chấm: có mặt. “Tính vắng” gồm muộn đã quy đổi và không gồm buổi miễn trừ.</p>
+            <p className="dim" style={{ padding: "10px 16px" }}>V: vắng, P: có phép, M: muộn. Dấu chấm: có mặt. Ký hiệu gạch ngang: lần nghỉ được miễn. “Tính vắng” gồm muộn đã quy đổi và không gồm lần được miễn.</p>
           </div>
         )}
       </div>

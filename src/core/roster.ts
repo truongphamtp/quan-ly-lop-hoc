@@ -162,11 +162,10 @@ export function applyRoster(c: ClassRoom, r: Roster, o: ApplyOptions) {
   }
 }
 
-export const makeSession = (date: string, time = "", exempt = false): Session => ({
+export const makeSession = (date: string, time = ""): Session => ({
   id: newId(),
   date,
   time,
-  exempt,
   taken: false,
 });
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { produce } from "immer";
 import * as api from "../api";
-import { isClassRoom } from "../core/classroom";
+import { fromQll, groupByTerm, readClass } from "../core/classroom";
 import type { ClassRoom } from "../core/types";
 import { newId } from "../core/util";
 import { AttendanceView } from "./Attendance";
@@ -56,6 +56,9 @@ function useSaver() {
   return { save, retry: flush, forget, error };
 }
 
+/** Lớp hiện khi mở ứng dụng: ưu tiên học kỳ chưa lưu trữ. */
+const firstOpen = (all: ClassRoom[]) => all.find((c) => !c.archived)?.id ?? "";
+
 function Shell() {
   const ui = useUi();
   const [classes, setClasses] = useState<ClassRoom[] | null>(null);
@@ -64,23 +67,33 @@ function Shell() {
   const [tab, setTab] = useState<Tab>("attendance");
   const [dialog, setDialog] = useState<"new" | "import" | null>(null);
   const [past, setPast] = useState<ClassRoom[]>([]);
+  const [showOld, setShowOld] = useState(false);
   const saver = useSaver();
+  const importRef = useRef<(text: string) => void>(() => {});
+  const loaded = classes !== null;
+
+  // Mở file .qll bằng cách bấm đúp trong Finder.
+  useEffect(() => {
+    if (!loaded) return;
+    return api.onOpenedFiles(
+      (texts) => texts.forEach((t) => importRef.current(t)),
+      (e) => ui.toast(api.message(e), true),
+    );
+  }, [loaded, ui]);
 
   useEffect(() => {
     api.loadClasses().then(
       (texts) => {
         const ok: ClassRoom[] = [];
         for (const t of texts) {
-          try {
-            const x: unknown = JSON.parse(t);
-            if (isClassRoom(x)) ok.push(x);
-          } catch { /* đếm bên dưới */ }
+          const x = readClass(t);
+          if (x) ok.push(x);
         }
         if (ok.length < texts.length)
           setLoadError(`${texts.length - ok.length} file dữ liệu bị hỏng và không mở được. File gốc vẫn còn trong thư mục dữ liệu.`);
         ok.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
         setClasses(ok);
-        setCurrentId(ok[0]?.id ?? "");
+        setCurrentId(firstOpen(ok));
       },
       (e) => {
         setLoadError(api.message(e));
@@ -128,32 +141,77 @@ function Shell() {
       saver.forget(c.id);
       const rest = classes.filter((x) => x.id !== c.id);
       setClasses(rest);
-      open(rest[0]?.id ?? "");
+      open(firstOpen(rest));
     } catch (e) {
       ui.toast(api.message(e), true);
     }
   };
-  const importBackup = async (f: File) => {
-    try {
-      const x: unknown = JSON.parse(await f.text());
-      if (!isClassRoom(x)) throw 0;
-      const taken = classes.some((k) => k.id === x.id);
-      add(taken ? { ...x, id: newId(), name: `${x.name} (khôi phục)` } : x);
-    } catch {
-      ui.toast("Đây không phải file sao lưu của ứng dụng.", true);
-    }
+  const setArchived = async (group: ClassRoom[], archived: boolean) => {
+    const name = group[0].term.trim() || "chưa đặt học kỳ";
+    if (
+      archived &&
+      !(await ui.ask({
+        title: `Lưu trữ học kỳ ${name}?`,
+        text: `${group.length} lớp sẽ được chuyển xuống mục “Học kỳ đã lưu trữ”. Dữ liệu giữ nguyên, vẫn mở xem được và khôi phục được bất cứ lúc nào.`,
+        ok: "Lưu trữ",
+      }))
+    )
+      return;
+    const ids = new Set(group.map((x) => x.id));
+    const next = classes.map((x) => (ids.has(x.id) ? { ...x, archived } : x));
+    setClasses(next);
+    next.filter((x) => ids.has(x.id)).forEach(saver.save);
+    if (archived && ids.has(currentId)) open(firstOpen(next));
+    else setPast([]);
   };
+  const importBackup = (text: string) => {
+    const found = fromQll(text);
+    if (!found) return ui.toast("Đây không phải file sao lưu của ứng dụng.", true);
+    const added = found.map((x) => (classes.some((k) => k.id === x.id) ? { ...x, id: newId(), name: `${x.name} (khôi phục)` } : x));
+    setClasses([...added, ...classes]);
+    added.forEach(saver.save);
+    open(added[0].id);
+    setTab("attendance");
+    setDialog(null);
+    ui.toast(`Đã mở ${added.length} lớp từ bản sao lưu.`);
+  };
+  importRef.current = importBackup;
+  const groups = groupByTerm(classes.filter((x) => !x.archived));
+  const oldGroups = groupByTerm(classes.filter((x) => x.archived));
+  const classButton = (x: ClassRoom) => (
+    <button key={x.id} className={x.id === currentId ? "on" : ""} onClick={() => open(x.id)}>
+      <b>{x.name}</b>
+      <small>{[x.code !== x.name && x.code, `${x.students.filter((s) => s.status === "active").length} SV`].filter(Boolean).join(" · ")}</small>
+    </button>
+  );
+  const termName = (t: string) => t || "Chưa đặt học kỳ";
 
   return (
     <div className="app">
+      <datalist id="terms">{groupByTerm(classes).filter((g) => g.term).map((g) => <option key={g.key} value={g.term} />)}</datalist>
       <aside className="side">
         <h2>Lớp học</h2>
         <nav>
-          {classes.map((x) => (
-            <button key={x.id} className={x.id === currentId ? "on" : ""} onClick={() => open(x.id)}>
-              <b>{x.name}</b>
-              <small>{[x.code, x.term, `${x.students.filter((s) => s.status === "active").length} SV`].filter(Boolean).join(" · ")}</small>
-            </button>
+          {groups.map((g) => (
+            <section key={g.key}>
+              <div className="term row">
+                <span className="grow">{termName(g.term)}</span>
+                <button className="link" aria-label={`Lưu trữ học kỳ ${termName(g.term)}`} onClick={() => setArchived(g.classes, true)}>Lưu trữ</button>
+              </div>
+              {g.classes.map(classButton)}
+            </section>
+          ))}
+          {oldGroups.length > 0 && (
+            <button className="fold" aria-expanded={showOld} onClick={() => setShowOld(!showOld)}>{showOld ? "▾" : "▸"} Học kỳ đã lưu trữ ({oldGroups.length})</button>
+          )}
+          {showOld && oldGroups.map((g) => (
+            <section key={g.key}>
+              <div className="term row">
+                <span className="grow">{termName(g.term)}</span>
+                <button className="link" aria-label={`Khôi phục học kỳ ${termName(g.term)}`} onClick={() => setArchived(g.classes, false)}>Khôi phục</button>
+              </div>
+              {g.classes.map(classButton)}
+            </section>
           ))}
         </nav>
         <button className="primary" onClick={() => setDialog("new")}>Tạo lớp mới</button>
@@ -172,6 +230,7 @@ function Shell() {
             <div className="top">
               <div className="row">
                 <h1 className="grow">{c.name} {c.code && c.code !== c.name && <span className="dim">{c.code}</span>}</h1>
+                {c.archived && <span className="tag">Học kỳ đã lưu trữ</span>}
                 <button
                   disabled={!past.length}
                   onClick={() => {
@@ -196,16 +255,16 @@ function Shell() {
           </>
         ) : (
           <div className="empty">
-            <h1>Chưa có lớp nào</h1>
+            <h1>{classes.length ? "Chưa có lớp trong học kỳ này" : "Chưa có lớp nào"}</h1>
             <p className="dim">Tải file danh sách từ hệ thống (dạng DiemDanh_….xls) rồi tạo lớp. Ứng dụng sẽ tự lấy sinh viên và lịch học trong file.</p>
-            <button className="primary" onClick={() => setDialog("new")}>Tạo lớp đầu tiên</button>
+            <button className="primary" onClick={() => setDialog("new")}>{classes.length ? "Tạo lớp" : "Tạo lớp đầu tiên"}</button>
           </div>
         )}
       </main>
       {dialog === "new" && <NewClassDialog classes={classes} onCreate={add} onClose={() => setDialog(null)} />}
       {dialog === "import" && (
         <Modal title="Mở bản sao lưu" onClose={() => setDialog(null)}>
-          <FileDrop accept=".json" onFiles={([f]) => importBackup(f)}>Kéo file sao lưu (.json) vào đây, hoặc bấm để chọn</FileDrop>
+          <FileDrop accept=".qll,.json" onFiles={async ([f]) => importBackup(await f.text())}>Kéo file sao lưu (.qll) vào đây, hoặc bấm để chọn</FileDrop>
         </Modal>
       )}
     </div>

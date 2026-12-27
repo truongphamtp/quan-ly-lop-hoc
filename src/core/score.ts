@@ -5,12 +5,16 @@ export interface AttendanceSummary {
   absent: number;
   excused: number;
   late: number;
-  /** Số buổi bị trừ như vắng, đã gồm muộn quy đổi và bỏ các buổi miễn trừ. */
+  /** Các buổi nghỉ được miễn trừ điểm. */
+  waived: string[];
   countedAbsent: number;
   countedExcused: number;
   countedLate: number;
   lateAsAbsent: number;
+  /** Số buổi bị trừ như vắng: đã bỏ lần được miễn, đã cộng muộn quy đổi. */
   equivalent: number;
+  /** Số buổi vắng thực tế kể cả lần được miễn, dùng để cảnh báo. */
+  actual: number;
   deduction: number;
   score: number;
 }
@@ -18,14 +22,19 @@ export interface AttendanceSummary {
 export function attendance(c: ClassRoom, s: Student): AttendanceSummary {
   const n = { absent: 0, excused: 0, late: 0 };
   const counted = { absent: 0, excused: 0, late: 0 };
+  const r = c.rules;
+  const waived: string[] = [];
+  // Các buổi luôn xếp theo ngày, nên những lần nghỉ sớm nhất được miễn trước.
   for (const ses of c.sessions) {
     if (s.joined && ses.date < s.joined) continue;
     const m = c.marks[ses.id]?.[s.id];
     if (!m) continue;
     n[m]++;
-    if (!ses.exempt) counted[m]++;
+    // Nghỉ có phép mà vốn không bị trừ thì không tiêu mất lượt miễn.
+    const costs = (m === "absent" && r.absent > 0) || (m === "excused" && r.excused > 0);
+    if (costs && waived.length < r.freeAbsences) waived.push(ses.id);
+    else counted[m]++;
   }
-  const r = c.rules;
   const raw = r.latePerAbsence > 0 ? counted.late / r.latePerAbsence : 0;
   const lateAsAbsent = r.lateRemainder === "ignore" ? Math.floor(raw + 1e-9) : raw;
   const equivalent = counted.absent + lateAsAbsent;
@@ -36,7 +45,9 @@ export function attendance(c: ClassRoom, s: Student): AttendanceSummary {
     countedExcused: counted.excused,
     countedLate: counted.late,
     lateAsAbsent,
+    waived,
     equivalent,
+    actual: n.absent + lateAsAbsent,
     deduction,
     score: Math.max(0, r.base - deduction),
   };

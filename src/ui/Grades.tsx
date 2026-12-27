@@ -5,6 +5,7 @@ import { scoreClass } from "../core/score";
 import type { Column } from "../core/types";
 import { fmt, parseNum, plain } from "../core/util";
 import type { ViewProps } from "./App";
+import { AddColumnDialog } from "./AddColumn";
 import { NumInput, useUi } from "./kit";
 import { StudentDialog } from "./StudentDialog";
 
@@ -15,6 +16,7 @@ export function GradesView({ c, update }: ViewProps) {
   const ui = useUi();
   const [query, setQuery] = useState("");
   const [detail, setDetail] = useState("");
+  const [adding, setAdding] = useState(false);
   const table = useRef<HTMLTableElement>(null);
   const scores = useMemo(() => scoreClass(c), [c]);
   const q = plain(query);
@@ -72,8 +74,9 @@ export function GradesView({ c, update }: ViewProps) {
     }
   };
 
+  const addDialog = adding && <AddColumnDialog c={c} update={update} onClose={() => setAdding(false)} />;
   if (!c.columns.length)
-    return <div className="view"><div className="empty"><h2>Chưa có cột điểm</h2><p className="dim">Thêm cột điểm trong phần “Quy định &amp; cài đặt”.</p></div></div>;
+    return <div className="view"><div className="empty"><h2>Chưa có cột điểm</h2><p className="dim">Mỗi môn có các cột khác nhau. Thêm cột đầu tiên để bắt đầu nhập điểm.</p><button className="primary" onClick={() => setAdding(true)}>Thêm cột điểm</button></div>{addDialog}</div>;
 
   let f = -1;
   const fieldIndex = new Map(fields.map((x) => [x.id, ++f]));
@@ -83,6 +86,7 @@ export function GradesView({ c, update }: ViewProps) {
         <div className="bar row">
           <input className="grow" type="search" placeholder="Tìm theo tên hoặc mã sinh viên" aria-label="Tìm sinh viên" value={query} onChange={(e) => setQuery(e.target.value)} />
           <small>Enter: xuống dòng. Dán được cả cột từ Excel.</small>
+          <button onClick={() => setAdding(true)}>Thêm cột điểm</button>
           <button onClick={exportAll}>Lưu bảng điểm tổng…</button>
         </div>
         <div className="scroll sheet">
@@ -158,6 +162,7 @@ export function GradesView({ c, update }: ViewProps) {
           </table>
         </div>
       </div>
+      {addDialog}
       {detail && <StudentDialog c={c} update={update} id={detail} onClose={() => setDetail("")} />}
     </div>
   );

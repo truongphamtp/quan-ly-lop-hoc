@@ -48,6 +48,9 @@ button:focus-visible, input:focus, select:focus, .drop:focus-within { box-shadow
 .side nav button.on { background: var(--accent); color: var(--on-accent); }
 .side nav button.on small { color: inherit; opacity: .85; }
 .side nav b, .side nav small { display: block; }
+.side nav .term { padding: 10px 8px 4px; font-size: 12px; font-weight: 600; color: var(--dim); }
+.side nav .term button { display: inline; width: auto; padding: 0; margin: 0; font-weight: 400; color: var(--accent); background: none; }
+.side nav button.fold { margin-top: 12px; border-top: 1px solid var(--line); border-radius: 0; color: var(--dim); }
 .side > button + button { margin-top: 6px; }
 
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -102,6 +105,7 @@ tbody tr:hover td { background: var(--bg); }
 .tag { display: inline-block; border-radius: 5px; padding: 1px 6px; font-size: 12px; background: var(--side); color: var(--dim); }
 .tag.late, .tag.warn { background: var(--amber-soft); color: var(--amber); } .tag.absent { background: var(--red-soft); color: var(--red); }
 .tag.excused { background: var(--blue-soft); color: var(--blue); } .tag.ok { background: var(--accent-soft); color: var(--accent); }
+.tag.waived { text-decoration: line-through; }
 .note { border-radius: 8px; padding: 9px 12px; background: var(--amber-soft); color: var(--amber); }
 .note.bad { background: var(--red-soft); color: var(--red); } .note.ok { background: var(--accent-soft); color: var(--accent); }
 .note ul, .plainlist { margin: 0; padding-left: 18px; }

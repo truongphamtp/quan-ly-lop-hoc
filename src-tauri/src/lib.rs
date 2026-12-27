@@ -3,9 +3,14 @@ mod store;
 use serde::Deserialize;
 use sheet::Sheet;
 use std::path::PathBuf;
+use std::sync::Mutex;
 use store::Store;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
+
+/// File .qll người dùng mở từ Finder, chờ giao diện đến lấy.
+#[derive(Default)]
+struct Opened(Mutex<Vec<PathBuf>>);
 
 #[derive(Deserialize)]
 struct OutFile {
@@ -85,16 +90,38 @@ fn reveal(path: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Giao diện chỉ đọc được đúng những file hệ điều hành đã giao cho ứng dụng.
+#[tauri::command]
+fn take_opened(opened: State<Opened>) -> Result<Vec<String>, String> {
+    let paths = std::mem::take(&mut *opened.0.lock().map_err(|e| e.to_string())?);
+    paths
+        .iter()
+        .map(|p| std::fs::read_to_string(p).map_err(|e| format!("Không mở được {}: {e}", p.display())))
+        .collect()
+}
+
 pub fn run() {
     tauri::Builder::default()
+        .manage(Opened::default())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             app.manage(Store::new(app.path().app_data_dir()?));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            load_classes, save_class, delete_class, list_backups, read_sheet, save_sheets, save_text, reveal
+            load_classes, save_class, delete_class, list_backups, read_sheet, save_sheets, save_text, reveal, take_opened
         ])
-        .run(tauri::generate_context!())
-        .expect("không khởi động được ứng dụng");
+        .build(tauri::generate_context!())
+        .expect("không khởi động được ứng dụng")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                use tauri::Emitter;
+                let paths = urls.iter().filter_map(|u| u.to_file_path().ok());
+                if let Ok(mut list) = _app.state::<Opened>().0.lock() {
+                    list.extend(paths);
+                }
+                let _ = _app.emit("opened-files", ());
+            }
+        });
 }

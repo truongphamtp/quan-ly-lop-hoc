@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import * as api from "../api";
-import { cleanTargets, isClassRoom } from "../core/classroom";
+import { cleanTargets, readClass, toQll } from "../core/classroom";
 import type { ClassRoom, Rules } from "../core/types";
 import { fmt, isoToVn, today } from "../core/util";
 import type { ViewProps } from "./App";
@@ -11,7 +11,7 @@ export function SettingsView({ c, update, onDelete }: ViewProps & { onDelete: ()
   const ui = useUi();
   const r = c.rules;
   const rule = <K extends keyof Rules>(k: K, v: Rules[K]) => update((d) => void (d.rules[k] = v));
-  const num = (k: "base" | "absent" | "excused" | "latePerAbsence" | "warnAt", label: string, hint?: string, max = 100) => (
+  const num = (k: "base" | "absent" | "excused" | "latePerAbsence" | "warnAt" | "freeAbsences", label: string, hint?: string, max = 100) => (
     <Field label={label} hint={hint}><NumInput label={label} value={r[k]} min={0} max={max} onChange={(v) => rule(k, v!)} /></Field>
   );
   const count = (ids: string[]) => ids.reduce((t, id) => t + Object.keys(c.grades[id] ?? {}).length, 0);
@@ -39,6 +39,7 @@ export function SettingsView({ c, update, onDelete }: ViewProps & { onDelete: ()
             {num("base", "Điểm ban đầu")}
             {num("absent", "Trừ mỗi buổi vắng")}
             {num("excused", "Trừ mỗi buổi có phép")}
+            {num("freeAbsences", "Số lần nghỉ được miễn", "Mỗi sinh viên nghỉ bấy nhiêu lần đầu không bị trừ. Đặt 0 nếu không miễn")}
             {num("latePerAbsence", "Số lần muộn bằng 1 vắng", "Đặt 0 nếu muộn không bị trừ")}
             <Field label="Lần muộn còn lẻ">
               <select value={r.lateRemainder} onChange={(e) => rule("lateRemainder", e.target.value as Rules["lateRemainder"])}>
@@ -46,17 +47,7 @@ export function SettingsView({ c, update, onDelete }: ViewProps & { onDelete: ()
                 <option value="prorate">Trừ theo tỷ lệ</option>
               </select>
             </Field>
-            {num("warnAt", "Cảnh báo từ số buổi vắng", "Đặt 0 để tắt")}
-          </div>
-          <div>
-            <b>Buổi miễn trừ</b> <span className="dim">Vắng, muộn trong các buổi được chọn không bị trừ điểm.</span>
-            <div className="wrap" style={{ marginTop: 6 }}>
-              {c.sessions.map((s, i) => (
-                <label key={s.id} className={"tag" + (s.exempt ? " ok" : "")}>
-                  <input type="checkbox" checked={s.exempt} onChange={(e) => update((d) => void (d.sessions[i].exempt = e.target.checked))} /> Buổi {i + 1} ({isoToVn(s.date).slice(0, 5)})
-                </label>
-              ))}
-            </div>
+            {num("warnAt", "Cảnh báo từ số buổi vắng", "Gồm cả lần được miễn. Đặt 0 để tắt")}
           </div>
         </div>
 
@@ -94,7 +85,7 @@ export function SettingsView({ c, update, onDelete }: ViewProps & { onDelete: ()
           <div className="grid3">
             <Field label="Tên lớp"><input value={c.name} onChange={(e) => update((d) => void (d.name = e.target.value))} /></Field>
             <Field label="Mã lớp"><input value={c.code} onChange={(e) => update((d) => void (d.code = e.target.value))} /></Field>
-            <Field label="Học kỳ"><input value={c.term} onChange={(e) => update((d) => void (d.term = e.target.value))} /></Field>
+            <Field label="Học kỳ"><input list="terms" value={c.term} onChange={(e) => update((d) => void (d.term = e.target.value))} /></Field>
             <Field label="Làm tròn điểm">
               <select value={r.decimals} onChange={(e) => rule("decimals", Number(e.target.value) as Rules["decimals"])}>
                 <option value={0}>Số nguyên</option><option value={1}>1 chữ số thập phân</option><option value={2}>2 chữ số thập phân</option>
@@ -115,12 +106,8 @@ function Backups({ c, update }: ViewProps) {
   useEffect(() => {
     api.listBackups(c.id).then(
       (all) => setList(all.flatMap(([day, text]) => {
-        try {
-          const data: unknown = JSON.parse(text);
-          return isClassRoom(data) ? [{ day, data }] : [];
-        } catch {
-          return [];
-        }
+        const data = readClass(text);
+        return data ? [{ day, data }] : [];
       })),
       () => setList([]),
     );
@@ -128,7 +115,7 @@ function Backups({ c, update }: ViewProps) {
   const label = (day: number) => isoToVn(today(new Date(day * 86_400_000)));
   const save = async () => {
     try {
-      const p = await api.saveText(`Sao_luu_${c.code || c.name}_${today()}.json`, JSON.stringify(c));
+      const p = await api.saveText(`Sao_luu_${c.code || c.name}_${today()}.qll`, toQll([c]));
       if (p) ui.toast("Đã lưu bản sao.");
     } catch (e) {
       ui.toast(api.message(e), true);
@@ -141,7 +128,7 @@ function Backups({ c, update }: ViewProps) {
         <small>Ứng dụng tự giữ một bản cho mỗi ngày có thay đổi, tối đa 30 ngày, ngay trên máy này. Nên thỉnh thoảng lưu thêm một bản ra nơi khác.</small>
       </div>
       <div className="row">
-        <button onClick={save}>Lưu bản sao ra file…</button>
+        <button onClick={save}>Lưu bản sao (.qll)…</button>
         {list.length > 0 && (
           <select
             aria-label="Khôi phục bản sao lưu"

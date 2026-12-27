@@ -14,8 +14,6 @@ export interface Session {
   id: string;
   date: string; // yyyy-mm-dd
   time: string;
-  /** Buổi miễn trừ: vắng, muộn không bị trừ điểm. */
-  exempt: boolean;
   /** Đã điểm danh. */
   taken: boolean;
 }
@@ -56,10 +54,12 @@ export interface Rules {
   base: number;
   absent: number;
   excused: number;
+  /** Mỗi sinh viên được nghỉ bấy nhiêu lần đầu tiên mà không bị trừ điểm. */
+  freeAbsences: number;
   /** Bao nhiêu lần muộn bằng 1 vắng. 0 = không trừ khi đi muộn. */
   latePerAbsence: number;
   lateRemainder: "ignore" | "prorate";
-  /** Cảnh báo khi số buổi vắng (đã gồm quy đổi muộn) đạt mức này. 0 = tắt. */
+  /** Cảnh báo khi số buổi vắng (gồm cả lần được miễn và muộn quy đổi) đạt mức này. 0 = tắt. */
   warnAt: number;
   /** Thứ tự các cột nhận điểm cộng, và 1 điểm cộng tương đương bao nhiêu điểm của cột. */
   bonusTargets: { columnId: string; rate: number }[];
@@ -74,11 +74,13 @@ export interface ExportRecord {
 }
 
 export interface ClassRoom {
-  version: 1;
+  version: 2;
   id: string;
   name: string;
   code: string;
   term: string;
+  /** Lớp thuộc học kỳ đã lưu trữ, ẩn khỏi danh sách chính. */
+  archived: boolean;
   createdAt: string;
   students: Student[];
   sessions: Session[];

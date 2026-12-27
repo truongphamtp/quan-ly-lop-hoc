@@ -92,7 +92,7 @@ export function fillTemplate(c: ClassRoom, t: Template, col: Column): Fill {
   if (count("missing")) w.push(`${count("missing")} sinh viên chưa có điểm: ô điểm để trống.`);
   if (count("withdrawn")) w.push(`${count("withdrawn")} sinh viên đã huỷ lớp vẫn có trong file.`);
   if (count("tooHigh")) w.push(`${count("tooHigh")} điểm vượt mức tối đa của file.`);
-  const untaken = c.sessions.filter((x) => !x.taken && !x.exempt).length;
+  const untaken = c.sessions.filter((x) => !x.taken).length;
   if (col.kind === "attendance" && !col.lock && untaken) w.push(`${untaken} buổi chưa điểm danh, đang tính như cả lớp có mặt.`);
   if (duplicate) w.push("Có mã sinh viên bị lặp trong file.");
   if (overwritten) w.push(`${overwritten} ô đã có điểm khác trong file sẽ bị thay bằng điểm mới.`);

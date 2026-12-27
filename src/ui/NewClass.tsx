@@ -5,15 +5,14 @@ import { cleanTargets, copyConfig, createClass, defaultRules, makeColumn } from 
 import { parseRoster, type Roster } from "../core/roster";
 import type { ClassRoom, Column, Rules } from "../core/types";
 import { ColumnsEditor } from "./ColumnsEditor";
-import { Field, FileDrop, Modal } from "./kit";
+import { Field, FileDrop, Modal, NumInput } from "./kit";
 
 export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassRoom[]; onCreate: (c: ClassRoom) => void; onClose: () => void }) {
   const [roster, setRoster] = useState<Roster | null>(null);
   const [error, setError] = useState("");
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
-  const [term, setTerm] = useState(classes[0]?.term ?? "");
-  const [exemptFirst, setExemptFirst] = useState(true);
+  const [term, setTerm] = useState(classes.find((c) => !c.archived)?.term ?? "");
   const [source, setSource] = useState("");
   const [config, setConfig] = useState<{ columns: Column[]; rules: Rules }>(() => ({
     columns: [makeColumn("Chuyên cần", 10, "attendance")],
@@ -42,7 +41,7 @@ export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassR
         <>
           <span className="grow dim">{!roster && "Có thể tạo lớp trống rồi thêm danh sách sau."}</span>
           <button onClick={onClose}>Huỷ</button>
-          <button className="primary" disabled={!name.trim()} onClick={() => onCreate(createClass({ name, code, term, roster, exemptFirst, ...config }))}>Tạo lớp</button>
+          <button className="primary" disabled={!name.trim()} onClick={() => onCreate(createClass({ name, code, term, roster, ...config }))}>Tạo lớp</button>
         </>
       }
     >
@@ -59,11 +58,12 @@ export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassR
         <div className="grid3">
           <Field label="Tên lớp"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ví dụ: Thanh toán quốc tế" /></Field>
           <Field label="Mã lớp"><input value={code} onChange={(e) => setCode(e.target.value)} /></Field>
-          <Field label="Học kỳ"><input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Ví dụ: HK2 2026-2027" /></Field>
+          <Field label="Học kỳ"><input list="terms" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Ví dụ: HK2 2026-2027" /></Field>
         </div>
         <label className="row">
-          <input type="checkbox" checked={exemptFirst} onChange={(e) => setExemptFirst(e.target.checked)} />
-          <span>Vắng hoặc muộn buổi đầu tiên không bị trừ điểm</span>
+          <span>Mỗi sinh viên được miễn trừ điểm</span>
+          <NumInput label="Số lần nghỉ được miễn" value={config.rules.freeAbsences} min={0} max={100} onChange={(v) => setConfig(produce(config, (d) => void (d.rules.freeAbsences = v!)))} />
+          <span>lần nghỉ đầu tiên</span>
         </label>
         {classes.length > 0 && (
           <Field label="Cột điểm và quy định">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { produce } from "immer";
-import { copyConfig, createClass, defaultRules, isClassRoom, makeColumn } from "../src/core/classroom";
+import { copyConfig, createClass, defaultRules, fromQll, groupByTerm, makeColumn, readClass, toQll } from "../src/core/classroom";
 import { applyRoster, codeFromName, diffRoster, parseRoster } from "../src/core/roster";
 import { attendance, scoreStudent } from "../src/core/score";
 import { buildSheet, fillTemplate, guessColumn, outputName, parseTemplate, recordExport } from "../src/core/export";
@@ -22,7 +22,7 @@ function make(ids = ["101", "102", "103"]): ClassRoom {
   const bt = makeColumn("Bài tập", 15);
   const rules = defaultRules();
   rules.bonusTargets = [{ columnId: gk.id, rate: 0.5 }, { columnId: bt.id, rate: 1 }];
-  return createClass({ name: "Lớp thử", code: "IB404F", term: "", roster: roster(ids), columns: [cc, gk, bt], rules, exemptFirst: true });
+  return createClass({ name: "Lớp thử", code: "IB404F", term: "", roster: roster(ids), columns: [cc, gk, bt], rules });
 }
 const mark = (c: ClassRoom, sid: string, marks: (Mark | null)[]) =>
   marks.forEach((m, i) => m && ((c.marks[c.sessions[i].id] ??= {})[sid] = m));
@@ -79,9 +79,9 @@ describe("danh sách lớp", () => {
 });
 
 describe("chuyên cần", () => {
-  it("ví dụ trong phương án: vắng buổi 1 miễn trừ, vắng 1, muộn 3 → 8", () => {
+  it("miễn lần nghỉ đầu, vắng thêm 1, muộn 3 → 8", () => {
     const c = make();
-    c.sessions.push(...c.sessions.map((s, i) => ({ ...s, id: `x${i}`, exempt: false })));
+    c.sessions.push(...c.sessions.map((s, i) => ({ ...s, id: `x${i}` })));
     mark(c, "101", ["absent", "absent", "late", "late", "late"]);
     const a = attendance(c, c.students[0]);
     expect([a.absent, a.late, a.lateAsAbsent, a.score]).toEqual([2, 3, 1, 8]);
@@ -92,6 +92,7 @@ describe("chuyên cần", () => {
   });
   it("có phép, không âm, và bỏ các buổi trước ngày vào lớp", () => {
     const c = make();
+    c.rules.freeAbsences = 0;
     mark(c, "101", [null, "excused", "excused", "absent"]);
     expect(attendance(c, c.students[0]).score).toBe(9);
     c.rules.excused = 0.5;
@@ -100,6 +101,31 @@ describe("chuyên cần", () => {
     expect(attendance(c, c.students[0]).score).toBe(0);
     c.students[0].joined = "2027-01-15";
     expect(attendance(c, c.students[0]).score).toBe(10);
+  });
+});
+
+describe("miễn trừ theo số lần nghỉ của từng sinh viên", () => {
+  const att = (c: ClassRoom, id: string) => attendance(c, c.students.find((s) => s.id === id)!);
+  it("miễn lần nghỉ đầu của mỗi người, dù rơi vào buổi nào", () => {
+    const c = make();
+    mark(c, "101", ["absent"]);
+    mark(c, "102", [null, null, "absent", "absent"]);
+    mark(c, "103", [null, "absent"]);
+    expect(["101", "102", "103"].map((id) => att(c, id).score)).toEqual([10, 9, 10]);
+    expect(att(c, "102").waived).toEqual([c.sessions[2].id]);
+    expect(att(c, "102").actual).toBe(2);
+    c.rules.freeAbsences = 2;
+    expect(att(c, "102").score).toBe(10);
+    c.rules.freeAbsences = 0;
+    expect(att(c, "102").score).toBe(8);
+  });
+  it("muộn không được miễn; có phép không bị trừ thì không tiêu lượt miễn", () => {
+    const c = make();
+    mark(c, "101", ["late", "late"]);
+    mark(c, "102", ["excused", "absent"]);
+    expect([att(c, "101").score, att(c, "102").score]).toEqual([9, 10]);
+    c.rules.excused = 0.5;
+    expect(att(c, "102").score).toBe(9);
   });
 });
 
@@ -168,11 +194,11 @@ const template = (ids: string[], col = "Chuyen_can", weight = 10, grade: string 
 describe("xuất điểm", () => {
   it("chỉ đổi cột Grade, giữ mọi ô khác và thứ tự dòng", () => {
     const c = make();
-    mark(c, "102", [null, "absent"]);
+    mark(c, "102", [null, "absent", "absent"]);
     const t = template(["103", "102", "101"]);
     expect(guessColumn(t, c.columns)?.name).toBe("Chuyên cần");
     expect(t.weight).toBe(10);
-    expect(fillTemplate(c, t, c.columns[0]).warnings[0]).toContain("3 buổi chưa điểm danh");
+    expect(fillTemplate(c, t, c.columns[0]).warnings[0]).toContain("4 buổi chưa điểm danh");
     c.sessions.forEach((x) => (x.taken = true));
     const f = fillTemplate(c, t, c.columns[0]);
     expect([f.warnings, f.blocked]).toEqual([[], false]);
@@ -202,12 +228,33 @@ describe("xuất điểm", () => {
   });
 });
 
-it("chép cấu hình bỏ dữ liệu chốt; dữ liệu qua JSON vẫn hợp lệ", () => {
+it("chép cấu hình bỏ dữ liệu chốt", () => {
   const c = make();
   c.columns[0].lock = { at: "", values: {} };
   expect(copyConfig(c).columns[0].lock).toBeUndefined();
-  expect(isClassRoom(JSON.parse(JSON.stringify(c)))).toBe(true);
-  expect(isClassRoom({ version: 1 })).toBe(false);
+});
+
+describe("sao lưu .qll và dữ liệu bản cũ", () => {
+  const v1 = (exempt: boolean) => {
+    const { archived: _, ...c } = JSON.parse(JSON.stringify(make()));
+    delete c.rules.freeAbsences;
+    return JSON.stringify({ ...c, version: 1, sessions: c.sessions.map((s: object, i: number) => ({ ...s, exempt: exempt && i === 0 })) });
+  };
+  it("lưu ra rồi đọc lại y nguyên; từ chối file lạ", () => {
+    const c = make();
+    expect(fromQll(toQll([c]))).toEqual([c]);
+    expect([fromQll("{}"), fromQll("abc"), fromQll("null"), readClass('{"version":2}')]).toEqual([null, null, null, null]);
+  });
+  it("mở được lớp và file .json của bản 0.1", () => {
+    const c = readClass(v1(true))!;
+    expect([c.version, c.archived, c.rules.freeAbsences, "exempt" in c.sessions[0]]).toEqual([2, false, 1, false]);
+    expect(fromQll(v1(false))![0].rules.freeAbsences).toBe(0);
+  });
+});
+
+it("gom lớp theo học kỳ, bỏ qua khác biệt hoa thường và khoảng trắng", () => {
+  const a = ["HK2 2026-2027", "hk2  2026-2027 ", "HK1 2026-2027", ""].map((term) => ({ ...make(), term }));
+  expect(groupByTerm(a).map((g) => [g.term, g.classes.length])).toEqual([["HK2 2026-2027", 2], ["HK1 2026-2027", 1], ["", 1]]);
 });
 
 it("tạo lớp được từ cấu hình đã bị đóng băng", () => {
@@ -215,6 +262,6 @@ it("tạo lớp được từ cấu hình đã bị đóng băng", () => {
     d.columns.push(makeColumn("Giữa kỳ", 30));
     d.rules.bonusTargets.push({ columnId: "da-xoa", rate: 1 });
   });
-  const c = createClass({ name: "A", code: "", term: "", roster: null, exemptFirst: true, ...cfg });
+  const c = createClass({ name: "A", code: "", term: "", roster: null, ...cfg });
   expect([c.columns.length, c.rules.bonusTargets.length]).toEqual([2, 0]);
 });

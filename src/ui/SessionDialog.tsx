@@ -9,14 +9,13 @@ export function SessionDialog({ c, update, session, onPick, onClose }: ViewProps
   const ui = useUi();
   const [date, setDate] = useState(session?.date ?? today());
   const [time, setTime] = useState(session?.time ?? c.sessions[0]?.time ?? "");
-  const [exempt, setExempt] = useState(session?.exempt ?? false);
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(date);
 
   const save = () => {
-    const next = session ?? makeSession(date, time.trim(), exempt);
+    const next = session ?? makeSession(date, time.trim());
     update((d) => {
       const found = d.sessions.find((s) => s.id === next.id);
-      if (found) Object.assign(found, { date, time: time.trim(), exempt });
+      if (found) Object.assign(found, { date, time: time.trim() });
       else d.sessions.push({ ...next });
       sortSessions(d);
     });
@@ -57,7 +56,6 @@ export function SessionDialog({ c, update, session, onPick, onClose }: ViewProps
           <Field label="Ngày"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="Giờ"><input value={time} placeholder="13:00-15:00" onChange={(e) => setTime(e.target.value)} /></Field>
         </div>
-        <label className="row"><input type="checkbox" checked={exempt} onChange={(e) => setExempt(e.target.checked)} /><span>Buổi miễn trừ: vắng, muộn không bị trừ điểm</span></label>
       </div>
     </Modal>
   );
