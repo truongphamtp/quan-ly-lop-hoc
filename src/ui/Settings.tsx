@@ -1,0 +1,162 @@
+import { useEffect, useState } from "react";
+import * as api from "../api";
+import { cleanTargets, isClassRoom } from "../core/classroom";
+import type { ClassRoom, Rules } from "../core/types";
+import { fmt, isoToVn, today } from "../core/util";
+import type { ViewProps } from "./App";
+import { ColumnsEditor } from "./ColumnsEditor";
+import { Field, NumInput, useUi } from "./kit";
+
+export function SettingsView({ c, update, onDelete }: ViewProps & { onDelete: () => void }) {
+  const ui = useUi();
+  const r = c.rules;
+  const rule = <K extends keyof Rules>(k: K, v: Rules[K]) => update((d) => void (d.rules[k] = v));
+  const num = (k: "base" | "absent" | "excused" | "latePerAbsence" | "warnAt", label: string, hint?: string, max = 100) => (
+    <Field label={label} hint={hint}><NumInput label={label} value={r[k]} min={0} max={max} onChange={(v) => rule(k, v!)} /></Field>
+  );
+  const count = (ids: string[]) => ids.reduce((t, id) => t + Object.keys(c.grades[id] ?? {}).length, 0);
+  const free = c.columns.filter((x) => !r.bonusTargets.some((t) => t.columnId === x.id));
+  const targets = (f: (t: Rules["bonusTargets"]) => void) => update((d) => f(d.rules.bonusTargets));
+
+  return (
+    <div className="view">
+      <div className="settings">
+        <div className="card">
+          <ColumnsEditor
+            columns={c.columns}
+            hasData={(col) => count([col.id, ...col.parts.map((p) => p.id)]) > 0}
+            onChange={(f) => update((d) => { f(d.columns); cleanTargets(d); })}
+            confirmDelete={async (ids, name) => {
+              const n = count(ids);
+              return !n || ui.ask({ title: `Xoá “${name}”?`, text: `${n} điểm đã nhập sẽ không còn được dùng.`, ok: "Xoá", danger: true });
+            }}
+          />
+        </div>
+
+        <div className="card stack">
+          <h3>Chuyên cần</h3>
+          <div className="grid3">
+            {num("base", "Điểm ban đầu")}
+            {num("absent", "Trừ mỗi buổi vắng")}
+            {num("excused", "Trừ mỗi buổi có phép")}
+            {num("latePerAbsence", "Số lần muộn bằng 1 vắng", "Đặt 0 nếu muộn không bị trừ")}
+            <Field label="Lần muộn còn lẻ">
+              <select value={r.lateRemainder} onChange={(e) => rule("lateRemainder", e.target.value as Rules["lateRemainder"])}>
+                <option value="ignore">Bỏ qua</option>
+                <option value="prorate">Trừ theo tỷ lệ</option>
+              </select>
+            </Field>
+            {num("warnAt", "Cảnh báo từ số buổi vắng", "Đặt 0 để tắt")}
+          </div>
+          <div>
+            <b>Buổi miễn trừ</b> <span className="dim">Vắng, muộn trong các buổi được chọn không bị trừ điểm.</span>
+            <div className="wrap" style={{ marginTop: 6 }}>
+              {c.sessions.map((s, i) => (
+                <label key={s.id} className={"tag" + (s.exempt ? " ok" : "")}>
+                  <input type="checkbox" checked={s.exempt} onChange={(e) => update((d) => void (d.sessions[i].exempt = e.target.checked))} /> Buổi {i + 1} ({isoToVn(s.date).slice(0, 5)})
+                </label>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="card stack">
+          <div>
+            <h3>Điểm cộng</h3>
+            <small>Cộng vào cột đầu tiên cho đến khi đủ điểm tối đa, phần dư chuyển sang cột tiếp theo. Cột đã xuất không nhận thêm.</small>
+          </div>
+          {!r.bonusTargets.length && <div className="note">Chưa chọn cột nào nên điểm cộng chưa được tính vào điểm.</div>}
+          {r.bonusTargets.map((t, i) => {
+            const name = c.columns.find((x) => x.id === t.columnId)!.name;
+            return (
+              <div className="row" key={t.columnId}>
+                <b style={{ width: 18 }}>{i + 1}.</b>
+                <span className="grow">{name}</span>
+                <span className="dim">1 điểm cộng = +</span>
+                <NumInput label={`Tỷ lệ cộng vào ${name}`} value={t.rate} min={0.01} max={10} onChange={(v) => targets((x) => void (x[i].rate = v!))} />
+                <span className="dim">điểm</span>
+                <button className="icon" aria-label={`Ưu tiên ${name} hơn`} disabled={i === 0} onClick={() => targets((x) => void x.splice(i - 1, 0, ...x.splice(i, 1)))}>↑</button>
+                <button className="icon" aria-label={`Ưu tiên ${name} sau`} disabled={i === r.bonusTargets.length - 1} onClick={() => targets((x) => void x.splice(i + 1, 0, ...x.splice(i, 1)))}>↓</button>
+                <button className="icon" aria-label={`Bỏ ${name}`} onClick={() => targets((x) => void x.splice(i, 1))}>✕</button>
+              </div>
+            );
+          })}
+          {free.length > 0 && (
+            <select aria-label="Thêm cột nhận điểm cộng" value="" onChange={(e) => targets((x) => void x.push({ columnId: e.target.value, rate: 1 }))}>
+              <option value="">Thêm cột nhận điểm cộng…</option>
+              {free.map((x) => <option key={x.id} value={x.id}>{x.name || "(chưa đặt tên)"}</option>)}
+            </select>
+          )}
+        </div>
+
+        <div className="card stack">
+          <h3>Thông tin lớp</h3>
+          <div className="grid3">
+            <Field label="Tên lớp"><input value={c.name} onChange={(e) => update((d) => void (d.name = e.target.value))} /></Field>
+            <Field label="Mã lớp"><input value={c.code} onChange={(e) => update((d) => void (d.code = e.target.value))} /></Field>
+            <Field label="Học kỳ"><input value={c.term} onChange={(e) => update((d) => void (d.term = e.target.value))} /></Field>
+            <Field label="Làm tròn điểm">
+              <select value={r.decimals} onChange={(e) => rule("decimals", Number(e.target.value) as Rules["decimals"])}>
+                <option value={0}>Số nguyên</option><option value={1}>1 chữ số thập phân</option><option value={2}>2 chữ số thập phân</option>
+              </select>
+            </Field>
+          </div>
+        </div>
+        <Backups c={c} update={update} />
+        <button onClick={onDelete}>Xoá lớp này…</button>
+      </div>
+    </div>
+  );
+}
+
+function Backups({ c, update }: ViewProps) {
+  const ui = useUi();
+  const [list, setList] = useState<{ day: number; data: ClassRoom }[]>([]);
+  useEffect(() => {
+    api.listBackups(c.id).then(
+      (all) => setList(all.flatMap(([day, text]) => {
+        try {
+          const data: unknown = JSON.parse(text);
+          return isClassRoom(data) ? [{ day, data }] : [];
+        } catch {
+          return [];
+        }
+      })),
+      () => setList([]),
+    );
+  }, [c.id]);
+  const label = (day: number) => isoToVn(today(new Date(day * 86_400_000)));
+  const save = async () => {
+    try {
+      const p = await api.saveText(`Sao_luu_${c.code || c.name}_${today()}.json`, JSON.stringify(c));
+      if (p) ui.toast("Đã lưu bản sao.");
+    } catch (e) {
+      ui.toast(api.message(e), true);
+    }
+  };
+  return (
+    <div className="card stack">
+      <div>
+        <h3>Sao lưu</h3>
+        <small>Ứng dụng tự giữ một bản cho mỗi ngày có thay đổi, tối đa 30 ngày, ngay trên máy này. Nên thỉnh thoảng lưu thêm một bản ra nơi khác.</small>
+      </div>
+      <div className="row">
+        <button onClick={save}>Lưu bản sao ra file…</button>
+        {list.length > 0 && (
+          <select
+            aria-label="Khôi phục bản sao lưu"
+            value=""
+            onChange={async (e) => {
+              const b = list.find((x) => x.day === Number(e.target.value));
+              if (b && (await ui.ask({ title: "Khôi phục bản sao lưu?", text: `Toàn bộ dữ liệu lớp quay về đầu ngày ${label(b.day)}. Có thể bấm “Hoàn tác” để trở lại hiện tại.`, ok: "Khôi phục" })))
+                update((d) => void Object.assign(d, b.data));
+            }}
+          >
+            <option value="">Quay về bản tự động…</option>
+            {list.map((b) => <option key={b.day} value={b.day}>Đầu ngày {label(b.day)} ({fmt(b.data.students.filter((s) => s.status === "active").length)} sinh viên)</option>)}
+          </select>
+        )}
+      </div>
+    </div>
+  );
+}

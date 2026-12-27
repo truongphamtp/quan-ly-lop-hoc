@@ -1,0 +1,178 @@
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { fmt, parseNum } from "../core/util";
+
+export function Modal(p: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(p.onClose);
+  close.current = p.onClose;
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    if (!box.current?.contains(document.activeElement)) box.current?.focus();
+    const key = (e: KeyboardEvent) => {
+      const all = document.querySelectorAll(".modal");
+      if (e.key === "Escape" && all[all.length - 1] === box.current) close.current();
+    };
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("keydown", key);
+      before?.focus?.();
+    };
+  }, []);
+  return (
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && p.onClose()}>
+      <div className={"modal" + (p.wide ? " wide" : "")} role="dialog" aria-modal="true" aria-label={p.title} tabIndex={-1} ref={box}>
+        <header>
+          <h2>{p.title}</h2>
+          <button className="icon" aria-label="Đóng" onClick={p.onClose}>✕</button>
+        </header>
+        <div className="body">{p.children}</div>
+        {p.footer && <footer className="row">{p.footer}</footer>}
+      </div>
+    </div>
+  );
+}
+
+interface AskOptions {
+  title: string;
+  text: ReactNode;
+  ok: string;
+  danger?: boolean;
+}
+interface Ui {
+  ask: (o: AskOptions) => Promise<boolean>;
+  toast: (text: string, error?: boolean) => void;
+}
+const UiContext = createContext<Ui>(null!);
+export const useUi = () => useContext(UiContext);
+
+/** Hộp xác nhận và thông báo ngắn dùng chung (WebKit của ứng dụng không có confirm/alert). */
+export function UiProvider({ children }: { children: ReactNode }) {
+  const [q, setQ] = useState<(AskOptions & { done: (v: boolean) => void }) | null>(null);
+  const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
+  const timer = useRef(0);
+  const [ui] = useState<Ui>(() => ({
+    ask: (o) => new Promise((done) => setQ({ ...o, done })),
+    toast: (text, error = false) => {
+      clearTimeout(timer.current);
+      setNote({ text, error });
+      timer.current = window.setTimeout(() => setNote(null), error ? 8000 : 3500);
+    },
+  }));
+  const answer = (v: boolean) => {
+    q?.done(v);
+    setQ(null);
+  };
+  return (
+    <UiContext.Provider value={ui}>
+      {children}
+      {q && (
+        <Modal
+          title={q.title}
+          onClose={() => answer(false)}
+          footer={
+            <>
+              <button onClick={() => answer(false)}>Không</button>
+              <button autoFocus className={q.danger ? "danger" : "primary"} onClick={() => answer(true)}>{q.ok}</button>
+            </>
+          }
+        >
+          {q.text}
+        </Modal>
+      )}
+      <div role="status" aria-live="polite">
+        {note && <div className={"toast" + (note.error ? " error" : "")}>{note.text}</div>}
+      </div>
+    </UiContext.Provider>
+  );
+}
+
+/** Ô nhập số: nhận dấu phẩy hoặc chấm, chỉ ghi khi giá trị hợp lệ. */
+export function NumInput(p: {
+  value: number | null;
+  onChange: (v: number | null) => void;
+  max?: number;
+  min?: number;
+  allowEmpty?: boolean;
+  label: string;
+  disabled?: boolean;
+  className?: string;
+  cell?: string;
+  onPasteText?: (text: string) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? fmt(p.value, 4);
+  const n = parseNum(shown);
+  const bad = n === null ? !p.allowEmpty : isNaN(n) || (p.max !== undefined && n > p.max) || (p.min !== undefined && n < p.min);
+  const commit = () => {
+    if (draft === null) return;
+    if (!bad && n !== p.value) p.onChange(n);
+    setDraft(null);
+  };
+  return (
+    <input
+      className={"num " + (p.className ?? "") + (bad ? " bad" : "")}
+      inputMode="decimal"
+      aria-label={p.label}
+      aria-invalid={bad}
+      title={bad ? `Nhập số${p.min !== undefined ? ` từ ${fmt(p.min)}` : ""}${p.max !== undefined ? ` đến ${fmt(p.max)}` : ""}` : undefined}
+      data-cell={p.cell}
+      disabled={p.disabled}
+      value={shown}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onPaste={(e) => {
+        const t = e.clipboardData.getData("text");
+        if (p.onPasteText && /[\n\t]/.test(t.trim())) {
+          e.preventDefault();
+          setDraft(null);
+          p.onPasteText(t);
+        }
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && draft !== null) {
+          e.stopPropagation();
+          setDraft(null);
+        }
+        if (e.key === "Enter" && !p.cell) commit();
+      }}
+    />
+  );
+}
+
+export function FileDrop(p: { onFiles: (f: File[]) => void; multiple?: boolean; children: ReactNode; accept?: string }) {
+  const [over, setOver] = useState(false);
+  return (
+    <label
+      className={"drop" + (over ? " over" : "")}
+      onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        const f = Array.from(e.dataTransfer.files);
+        if (f.length) p.onFiles(p.multiple ? f : f.slice(0, 1));
+      }}
+    >
+      <input
+        type="file"
+        accept={p.accept ?? ".xls,.xlsx"}
+        multiple={p.multiple}
+        onChange={(e) => {
+          const f = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          if (f.length) p.onFiles(f);
+        }}
+      />
+      {p.children}
+    </label>
+  );
+}
+
+export const Field = (p: { label: string; hint?: string; children: ReactNode }) => (
+  <label className="field">
+    <span>{p.label}</span>
+    {p.children}
+    {p.hint && <small>{p.hint}</small>}
+  </label>
+);

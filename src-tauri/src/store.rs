@@ -1,0 +1,182 @@
+//! Lưu mỗi lớp thành một file JSON. Ghi kiểu nguyên tử và giữ bản sao lưu theo ngày.
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const KEEP_BACKUPS: usize = 30;
+
+pub struct Store {
+    root: PathBuf,
+}
+
+fn check_id(id: &str) -> Result<(), String> {
+    let ok = !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    ok.then_some(()).ok_or_else(|| "Mã dữ liệu không hợp lệ".into())
+}
+
+fn err(what: &str) -> impl Fn(std::io::Error) -> String + '_ {
+    move |e| format!("{what}: {e}")
+}
+
+/// Ghi ra file tạm rồi đổi tên, để mất điện giữa chừng không làm hỏng dữ liệu cũ.
+pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    let mut f = fs::File::create(&tmp)?;
+    f.write_all(data)?;
+    f.sync_all()?;
+    fs::rename(&tmp, path)
+}
+
+fn day_number() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() / 86_400)
+}
+
+impl Store {
+    pub fn new(root: PathBuf) -> Self {
+        Self { root }
+    }
+
+    fn classes(&self) -> PathBuf {
+        self.root.join("classes")
+    }
+
+    fn file(&self, id: &str) -> Result<PathBuf, String> {
+        check_id(id)?;
+        Ok(self.classes().join(format!("{id}.json")))
+    }
+
+    pub fn load_all(&self) -> Result<Vec<String>, String> {
+        let dir = self.classes();
+        fs::create_dir_all(&dir).map_err(err("Không tạo được thư mục dữ liệu"))?;
+        let mut out = Vec::new();
+        for e in fs::read_dir(&dir).map_err(err("Không đọc được dữ liệu"))? {
+            let p = e.map_err(err("Không đọc được dữ liệu"))?.path();
+            if p.extension().is_some_and(|x| x == "json") {
+                let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                out.push(fs::read_to_string(&p).map_err(|e| format!("Không đọc được {name}: {e}"))?);
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn save(&self, id: &str, json: &str) -> Result<(), String> {
+        let path = self.file(id)?;
+        fs::create_dir_all(self.classes()).map_err(err("Không tạo được thư mục dữ liệu"))?;
+        self.backup(id, &path)?;
+        write_atomic(&path, json.as_bytes()).map_err(err("Không lưu được dữ liệu"))
+    }
+
+    /// Lần lưu đầu tiên trong ngày: chép bản đang có sang thư mục sao lưu.
+    fn backup(&self, id: &str, path: &Path) -> Result<(), String> {
+        if !path.exists() {
+            return Ok(());
+        }
+        let dir = self.root.join("backups").join(id);
+        let target = dir.join(format!("{:08}.json", day_number()));
+        if target.exists() {
+            return Ok(());
+        }
+        fs::create_dir_all(&dir).map_err(err("Không tạo được thư mục sao lưu"))?;
+        fs::copy(path, &target).map_err(err("Không sao lưu được"))?;
+        let mut old = self.backup_files(id)?;
+        old.sort();
+        for p in old.iter().take(old.len().saturating_sub(KEEP_BACKUPS)) {
+            let _ = fs::remove_file(p);
+        }
+        Ok(())
+    }
+
+    fn backup_files(&self, id: &str) -> Result<Vec<PathBuf>, String> {
+        let dir = self.root.join("backups").join(id);
+        if !dir.exists() {
+            return Ok(vec![]);
+        }
+        Ok(fs::read_dir(dir)
+            .map_err(err("Không đọc được bản sao lưu"))?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|x| x == "json"))
+            .collect())
+    }
+
+    /// Danh sách bản sao lưu, mới nhất trước: (ngày tính từ 1970, nội dung).
+    pub fn backups(&self, id: &str) -> Result<Vec<(u64, String)>, String> {
+        check_id(id)?;
+        let mut out = Vec::new();
+        for p in self.backup_files(id)? {
+            let day = p.file_stem().and_then(|s| s.to_str()).and_then(|s| s.parse::<u64>().ok());
+            if let (Some(day), Ok(text)) = (day, fs::read_to_string(&p)) {
+                out.push((day, text));
+            }
+        }
+        out.sort_by(|a, b| b.0.cmp(&a.0));
+        Ok(out)
+    }
+
+    /// Không xoá hẳn: chuyển sang thư mục "deleted".
+    pub fn delete(&self, id: &str) -> Result<(), String> {
+        let path = self.file(id)?;
+        let dir = self.root.join("deleted");
+        fs::create_dir_all(&dir).map_err(err("Không xoá được lớp"))?;
+        fs::rename(path, dir.join(format!("{id}.json"))).map_err(err("Không xoá được lớp"))
+    }
+}
+
+/// Tên file chưa tồn tại trong thư mục: "a.xlsx", "a (1).xlsx"...
+pub fn free_path(dir: &Path, name: &str) -> PathBuf {
+    let clean: String = name.chars().map(|c| if "/\\:".contains(c) { '_' } else { c }).collect();
+    let p = Path::new(&clean);
+    let stem = p.file_stem().unwrap_or_default().to_string_lossy();
+    let ext = p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let mut path = dir.join(&clean);
+    let mut i = 1;
+    while path.exists() {
+        path = dir.join(format!("{stem} ({i}){ext}"));
+        i += 1;
+    }
+    path
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("qllh-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn luu_doc_sao_luu_xoa() {
+        let s = Store::new(tmp("store"));
+        s.save("a-1", "{\"v\":1}").unwrap();
+        assert!(s.backups("a-1").unwrap().is_empty());
+        s.save("a-1", "{\"v\":2}").unwrap();
+        s.save("a-1", "{\"v\":3}").unwrap();
+        assert_eq!(s.load_all().unwrap(), vec!["{\"v\":3}"]);
+        let b = s.backups("a-1").unwrap();
+        assert_eq!(b.len(), 1);
+        assert_eq!(b[0].1, "{\"v\":1}");
+        s.delete("a-1").unwrap();
+        assert!(s.load_all().unwrap().is_empty());
+        assert!(s.root.join("deleted/a-1.json").exists());
+    }
+
+    #[test]
+    fn chan_duong_dan_la() {
+        let s = Store::new(tmp("id"));
+        assert!(s.save("../x", "{}").is_err());
+        assert!(s.save("", "{}").is_err());
+    }
+
+    #[test]
+    fn khong_ghi_de_file_cu() {
+        let d = tmp("free");
+        assert_eq!(free_path(&d, "a.xlsx"), d.join("a.xlsx"));
+        fs::write(d.join("a.xlsx"), "").unwrap();
+        assert_eq!(free_path(&d, "a.xlsx"), d.join("a (1).xlsx"));
+        assert_eq!(free_path(&d, "../b.xlsx"), d.join(".._b.xlsx"));
+    }
+}

@@ -1,0 +1,53 @@
+import { invoke } from "@tauri-apps/api/core";
+import type { ClassRoom, Sheet } from "./core/types";
+
+const inApp = "__TAURI_INTERNALS__" in window;
+const useDev = import.meta.env.DEV && !inApp;
+const KEY = "class:";
+
+async function dev(path: string, body: BodyInit) {
+  const r = await fetch(`/dev-api/${path}`, { method: "POST", body });
+  if (!r.ok) throw await r.text();
+  return r.json();
+}
+
+export async function loadClasses(): Promise<string[]> {
+  if (useDev) return Object.keys(localStorage).filter((k) => k.startsWith(KEY)).map((k) => localStorage[k]);
+  return invoke("load_classes");
+}
+
+export async function saveClass(c: ClassRoom): Promise<void> {
+  const json = JSON.stringify(c);
+  if (useDev) return void (localStorage[KEY + c.id] = json);
+  await invoke("save_class", { id: c.id, json });
+}
+
+export async function deleteClass(id: string): Promise<void> {
+  if (useDev) return void localStorage.removeItem(KEY + id);
+  await invoke("delete_class", { id });
+}
+
+export async function listBackups(id: string): Promise<[number, string][]> {
+  return useDev ? [] : invoke("list_backups", { id });
+}
+
+export async function readSheet(file: File): Promise<Sheet> {
+  const buf = await file.arrayBuffer();
+  if (useDev) return dev("read", buf);
+  return invoke("read_sheet", { bytes: Array.from(new Uint8Array(buf)) });
+}
+
+/** Trả về đường dẫn các file đã lưu, hoặc null nếu người dùng huỷ. */
+export async function saveSheets(files: { name: string; sheet: Sheet }[]): Promise<string[] | null> {
+  return useDev ? dev("write", JSON.stringify(files)) : invoke("save_sheets", { files });
+}
+
+export async function saveText(name: string, text: string): Promise<string | null> {
+  return useDev ? name : invoke("save_text", { name, text });
+}
+
+export const reveal = async (path: string) => {
+  if (!useDev) await invoke("reveal", { path });
+};
+
+export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
