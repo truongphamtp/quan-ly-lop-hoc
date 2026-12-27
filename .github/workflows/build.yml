@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   mac:
-    runs-on: macos-latest
+    # Máy Intel: hàng chờ máy Apple Silicon hay quá tải. Vẫn tạo bản universal cho cả hai loại chip.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
