@@ -80,16 +80,20 @@ export interface StudentScore {
   complete: boolean;
 }
 
+/** Điểm nhập của một người: điểm riêng nếu có, không thì điểm của nhóm khi chấm theo nhóm. */
+export const gradeOf = (c: ClassRoom, x: { id: string; byGroup?: boolean }, s: Student): number | null =>
+  c.grades[x.id]?.[s.id] ?? (x.byGroup && s.group ? c.groupGrades?.[x.id]?.[s.group] : undefined) ?? null;
+
 export function baseScore(c: ClassRoom, col: Column, s: Student, att: AttendanceSummary): number | null {
   if (col.kind === "attendance") return Math.min(col.max, att.score);
-  if (col.kind === "manual") return c.grades[col.id]?.[s.id] ?? null;
+  if (col.kind === "manual") return gradeOf(c, col, s);
   let sum = 0;
   let weight = 0;
   let any = false;
   for (const p of col.parts) {
-    const g = c.grades[p.id]?.[s.id];
-    if (g === undefined && !col.missingAsZero) continue;
-    if (g !== undefined) any = true;
+    const g = gradeOf(c, p, s);
+    if (g === null && !col.missingAsZero) continue;
+    if (g !== null) any = true;
     sum += (g ?? 0) * p.weight;
     weight += p.weight;
   }

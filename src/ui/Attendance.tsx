@@ -6,6 +6,7 @@ import type { ViewProps } from "./App";
 import { KindSelect } from "./Statement";
 import * as api from "../api";
 import { attendanceSheet } from "../core/export";
+import { groupsOf } from "../core/groups";
 import { CAMPUSES } from "../core/logbook";
 import { NumInput, TextInput, useUi } from "./kit";
 import { StudentDialog } from "./StudentDialog";
@@ -34,6 +35,7 @@ export function AttendanceView({ c, update }: ViewProps) {
   const [picked, setPicked] = useState(() => initialSession(c) ?? "");
   const [mode, setMode] = useState<"session" | "matrix">("session");
   const [query, setQuery] = useState("");
+  const [group, setGroup] = useState("");
   const [only, setOnly] = useState(false);
   const [points, setPoints] = useState(1);
   const [reason, setReason] = useState("Phát biểu");
@@ -46,8 +48,15 @@ export function AttendanceView({ c, update }: ViewProps) {
   const summary = useMemo(() => new Map(active.map((s) => [s.id, attendance(c, s)])), [c, active]);
   const marks = (session && c.marks[session.id]) || {};
   const q = plain(query);
+  const team = groupsOf(c).find((g) => g.id === group);
+  /** Người có mặt trong nhóm đang chọn. */
+  const present = session && team ? active.filter((s) => s.group === team.id && marks[s.id] !== "absent" && marks[s.id] !== "excused" && !(s.joined && session.date < s.joined)) : [];
+  const bonusAll = () => {
+    update((d) => present.forEach((s) => void d.bonuses.push({ id: newId(), studentId: s.id, sessionId: session.id, points, reason: reason.trim() })));
+    ui.toast(`Đã cộng ${fmt(points)} điểm cho ${present.length} người của ${team!.name}.`);
+  };
   const shown = active.filter(
-    (s) => (!q || plain(`${s.last} ${s.first}`).includes(q) || s.id.includes(query.trim())) && (mode === "matrix" || !only || marks[s.id]),
+    (s) => (!team || s.group === team.id) && (!q || plain(`${s.last} ${s.first}`).includes(q) || s.id.includes(query.trim())) && (mode === "matrix" || !only || marks[s.id]),
   );
   const sessionBonus = useMemo(() => {
     const m = new Map<string, number>();
@@ -112,6 +121,12 @@ export function AttendanceView({ c, update }: ViewProps) {
       <div className="pane">
         <div className="bar row">
           <input className="grow" type="search" placeholder="Tìm theo tên (không cần dấu) hoặc mã sinh viên" aria-label="Tìm sinh viên" value={query} onChange={(e) => setQuery(e.target.value)} />
+          {groupsOf(c).length > 0 && (
+            <select aria-label="Lọc theo nhóm" style={{ width: 130 }} value={team?.id ?? ""} onChange={(e) => setGroup(e.target.value)}>
+              <option value="">Mọi nhóm</option>
+              {groupsOf(c).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </select>
+          )}
           <button disabled={!c.sessions.some((s) => s.taken)} title="Bảng vắng, muộn, có phép của cả lớp để gửi sinh viên" onClick={exportExcel}>Xuất Excel…</button>
           {mode === "session" && (
             <>
@@ -132,6 +147,7 @@ export function AttendanceView({ c, update }: ViewProps) {
               <span className="dim">Mỗi lần bấm + cộng</span>
               <NumInput label="Số điểm cộng mỗi lần bấm" value={points} min={0.1} max={100} onChange={(v) => setPoints(v!)} />
               <input aria-label="Lý do cộng điểm" placeholder="Lý do" style={{ width: 130 }} value={reason} onChange={(e) => setReason(e.target.value)} />
+              {team && <button disabled={!present.length} title="Người vắng và có phép không được cộng" onClick={bonusAll}>Cộng cả nhóm</button>}
             </div>
             <div className="bar row" key={session.id}>
               <span className="dim">Địa điểm</span>

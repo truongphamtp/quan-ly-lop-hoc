@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { fmt, parseNum } from "../core/util";
 
 export function Modal(p: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
@@ -8,7 +8,7 @@ export function Modal(p: { title: string; onClose: () => void; children: ReactNo
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     if (!box.current?.contains(document.activeElement)) box.current?.focus();
-    const key = (e: KeyboardEvent) => {
+    const key = (e: globalThis.KeyboardEvent) => {
       const all = document.querySelectorAll(".modal");
       if (e.key === "Escape" && all[all.length - 1] === box.current) close.current();
     };
@@ -139,6 +139,18 @@ export function NumInput(p: {
     />
   );
 }
+
+/** Enter, mũi tên lên xuống chuyển giữa các ô nhập có data-cell="hàng:cột". */
+export const cellKeys = (table: RefObject<HTMLTableElement | null>, rows: number) => (e: KeyboardEvent<HTMLTableElement>) => {
+  const from = e.target as HTMLElement;
+  const cell = from.dataset.cell;
+  if (!cell || !["Enter", "ArrowDown", "ArrowUp"].includes(e.key)) return;
+  e.preventDefault();
+  const [r, k] = cell.split(":").map(Number);
+  const next = r + (e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey) ? -1 : 1);
+  if (next < 0 || next >= rows) from.blur();
+  else table.current?.querySelector<HTMLInputElement>(`[data-cell="${next}:${k}"]`)?.focus();
+};
 
 export function FileDrop(p: { onFiles: (f: File[]) => void; multiple?: boolean; children: ReactNode; accept?: string }) {
   const [over, setOver] = useState(false);

@@ -16,6 +16,10 @@ function sample(): ClassRoom {
   c.grades[col.id] = { "2/x": 8.5 };
   c.columns[1].lock = { at: "x", values: { "3": { score: 1, used: 0 } } };
   c.kind = "LEC";
+  c.groups = [{ id: "n2", name: "Nhóm 2", topic: "L/C" }, { id: "n1", name: "Nhóm 1", leader: "3" }];
+  c.students[0].group = "n1";
+  c.columns[1].byGroup = true;
+  c.groupGrades = { [col.id]: { n1: 7 } };
   c.teachers = 2;
   c.logbook = { subject: "TTQT", subjectCode: "IB 404", classCode: "F" };
   return c;
@@ -134,7 +138,7 @@ describe("đồng bộ", () => {
   it("từ chối file lạ, file hỏng và file của bản mới hơn", () => {
     expect(() => decodeDoc("{")).toThrow("bị hỏng");
     expect(() => decodeDoc("{}")).toThrow("không phải");
-    expect(() => decodeDoc(encodeDoc("x", emptyDoc()).replace('"formatVersion":1', '"formatVersion":2'))).toThrow("cập nhật");
+    expect(() => decodeDoc(encodeDoc("x", emptyDoc()).replace('"formatVersion":2', '"formatVersion":3'))).toThrow("cập nhật");
     const d = setDeviceName(emptyDoc(), "A", "a@x", 1);
     expect(setDeviceName(d, "A", "a@x", 2)).toBe(d);
     expect(decodeDoc(encodeDoc("x", d)).doc).toEqual(d);

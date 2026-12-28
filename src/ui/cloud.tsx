@@ -335,8 +335,8 @@ export function ConflictBar({ c }: { c: ClassRoom }) {
               {list.map((x) => (
                 <tr key={x.key}>
                   <td>{describe(c, x.key)}</td>
-                  <td><button onClick={() => choose(x, false)}>{show(x.key, doc.items[x.key]?.v ?? null)}</button><br /><small>{who(x.keptBy)}</small></td>
-                  <td><button onClick={() => choose(x, true)}>{show(x.key, x.other)}</button><br /><small>{who(x.otherBy)}</small></td>
+                  <td><button onClick={() => choose(x, false)}>{show(x.key, doc.items[x.key]?.v ?? null, c)}</button><br /><small>{who(x.keptBy)}</small></td>
+                  <td><button onClick={() => choose(x, true)}>{show(x.key, x.other, c)}</button><br /><small>{who(x.otherBy)}</small></td>
                 </tr>
               ))}
             </tbody>

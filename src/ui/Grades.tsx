@@ -1,43 +1,34 @@
 import { useMemo, useRef, useState } from "react";
 import * as api from "../api";
 import { gradebookSheet } from "../core/export";
-import { scoreClass } from "../core/score";
+import { inputsOf, setGrade, type Input } from "../core/groups";
+import { gradeOf, scoreClass } from "../core/score";
 import type { Column } from "../core/types";
 import { fmt, parseNum, plain } from "../core/util";
 import type { ViewProps } from "./App";
 import { AddColumnDialog } from "./AddColumn";
-import { NumInput, useUi } from "./kit";
+import { GroupGrades } from "./Groups";
+import { cellKeys, NumInput, useUi } from "./kit";
 import { StudentDialog } from "./StudentDialog";
-
-/** Mỗi cột nhập được: cột điểm trực tiếp, hoặc từng bài của cột trung bình. */
-const inputsOf = (col: Column) => (col.kind === "manual" ? [{ id: col.id, name: col.name, weight: 1 }] : col.kind === "average" ? col.parts : []);
 
 export function GradesView({ c, update }: ViewProps) {
   const ui = useUi();
   const [query, setQuery] = useState("");
+  const [byGroup, setByGroup] = useState(false);
   const [detail, setDetail] = useState("");
   const [adding, setAdding] = useState(false);
   const table = useRef<HTMLTableElement>(null);
   const scores = useMemo(() => scoreClass(c), [c]);
   const q = plain(query);
   const shown = scores.filter(({ student: s }) => !q || plain(`${s.last} ${s.first}`).includes(q) || s.id.includes(query.trim()));
-  const fields = c.columns.flatMap((col) => inputsOf(col).map((p) => ({ id: p.id, col })));
-
-  const setGrade = (id: string, sid: string, v: number | null) =>
-    update((d) => {
-      const g = (d.grades[id] ??= {});
-      if (v === null) delete g[sid];
-      else g[sid] = v;
-    });
-
-  const focusCell = (r: number, f: number) => table.current?.querySelector<HTMLInputElement>(`[data-cell="${r}:${f}"]`)?.focus();
+  const fields = c.columns.flatMap((col) => inputsOf(col).map((x) => ({ id: x.id, x, col })));
 
   /** Dán vùng ô từ Excel, bắt đầu từ ô đang chọn, theo thứ tự đang hiển thị. */
   const paste = (r0: number, f0: number, text: string) => {
     const lines = text.replace(/\r/g, "").replace(/\n+$/, "").split("\n").map((l) => l.split("\t"));
     let done = 0;
     let skipped = 0;
-    const edits: { id: string; sid: string; v: number }[] = [];
+    const edits: { x: Input; sid: string; v: number }[] = [];
     lines.forEach((cells, i) =>
       cells.forEach((raw, j) => {
         const row = shown[r0 + i];
@@ -45,11 +36,11 @@ export function GradesView({ c, update }: ViewProps) {
         const v = parseNum(raw);
         if (v === null) return;
         if (!row || !f || isNaN(v) || v > f.col.max || row.cells[f.col.id].locked) return void skipped++;
-        edits.push({ id: f.id, sid: row.student.id, v });
+        edits.push({ x: f.x, sid: row.student.id, v });
         done++;
       }),
     );
-    if (edits.length) update((d) => edits.forEach((e) => void ((d.grades[e.id] ??= {})[e.sid] = e.v)));
+    if (edits.length) update((d) => edits.forEach((e) => setGrade(d, e.x, e.sid, e.v)));
     ui.toast(`Đã dán ${done} điểm.${skipped ? ` Bỏ qua ${skipped} ô không hợp lệ hoặc đã khoá.` : ""}`, skipped > 0);
   };
 
@@ -84,32 +75,28 @@ export function GradesView({ c, update }: ViewProps) {
     <div className="view split">
       <div className="pane">
         <div className="bar row">
-          <input className="grow" type="search" placeholder="Tìm theo tên hoặc mã sinh viên" aria-label="Tìm sinh viên" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <span className="seg" role="group" aria-label="Cách xem">
+            <button className={byGroup ? "" : "on"} aria-pressed={!byGroup} onClick={() => setByGroup(false)}>Theo sinh viên</button>
+            <button className={byGroup ? "on" : ""} aria-pressed={byGroup} onClick={() => setByGroup(true)}>Theo nhóm</button>
+          </span>
+          <input className="grow" disabled={byGroup} type="search" placeholder="Tìm theo tên hoặc mã sinh viên" aria-label="Tìm sinh viên" value={query} onChange={(e) => setQuery(e.target.value)} />
           <small>Enter: xuống dòng. Dán được cả cột từ Excel.</small>
           <button onClick={() => setAdding(true)}>Thêm cột điểm</button>
           <button onClick={exportAll}>Lưu bảng điểm tổng…</button>
         </div>
-        <div className="scroll sheet">
+        {byGroup ? <GroupGrades c={c} update={update} /> : <div className="scroll sheet">
           <table
             ref={table}
-            onKeyDown={(e) => {
-              const cell = (e.target as HTMLElement).dataset.cell;
-              if (!cell || !["Enter", "ArrowDown", "ArrowUp"].includes(e.key)) return;
-              e.preventDefault();
-              const [r, k] = cell.split(":").map(Number);
-              const next = r + (e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey) ? -1 : 1);
-              if (next < 0 || next >= shown.length) (e.target as HTMLElement).blur();
-              else focusCell(next, k);
-            }}
+            onKeyDown={cellKeys(table, shown.length)}
           >
             <thead>
               <tr>
                 <th className="pin">Họ tên</th><th>Mã sinh viên</th>
                 {c.columns.map((col) => [
-                  ...(col.kind === "average" ? col.parts.map((p) => <th key={p.id} className="n"><small>{p.name}</small></th>) : []),
+                  ...(col.kind === "average" ? col.parts.map((p) => <th key={p.id} className="n"><small>{p.name}{p.byGroup && <><br />theo nhóm</>}</small></th>) : []),
                   <th key={col.id} className="n">
                     {col.name || "(chưa đặt tên)"}<br />
-                    <small>{fmt(col.weight)}%{col.lock && <> · <button className="link" onClick={() => unlock(col)}>Đã xuất, mở khoá</button></>}</small>
+                    <small>{fmt(col.weight)}%{col.byGroup && " · theo nhóm"}{col.lock && <> · <button className="link" onClick={() => unlock(col)}>Đã xuất, mở khoá</button></>}</small>
                   </th>,
                 ])}
                 <th className="n">Điểm cộng<br /><small>cả kỳ</small></th>
@@ -125,16 +112,18 @@ export function GradesView({ c, update }: ViewProps) {
                     <td className="id">{s.id}</td>
                     {c.columns.map((col) => {
                       const x = r.cells[col.id];
-                      const input = (id: string, label: string) => (
-                        <NumInput
+                      const input = (f: Input, label: string) => {
+                        const id = f.id;
+                        const own = f.byGroup && c.grades[id]?.[s.id] !== undefined && s.group && c.groupGrades?.[id]?.[s.group] !== undefined;
+                        return <>{own && <span className="tag warn" title={`Điểm nhóm là ${fmt(c.groupGrades![id][s.group!])}. Xoá ô này để theo điểm nhóm.`}>riêng</span>}<NumInput
                           cell={`${row}:${fieldIndex.get(id)}`}
                           label={`${label}, ${s.last} ${s.first}`}
-                          value={c.grades[id]?.[s.id] ?? null}
+                          value={gradeOf(c, f, s)}
                           allowEmpty min={0} max={col.max} disabled={x.locked}
-                          onChange={(v) => setGrade(id, s.id, v)}
+                          onChange={(v) => update((d) => setGrade(d, f, s.id, v))}
                           onPasteText={(t) => paste(row, fieldIndex.get(id)!, t)}
-                        />
-                      );
+                        /></>;
+                      };
                       const result = (
                         <span className="final" title={x.recalculated !== null ? `Tính lại ra ${fmt(x.recalculated)}` : undefined}>
                           {fmt(x.final)}{x.recalculated !== null && <span className="tag warn">khác</span>}
@@ -142,13 +131,13 @@ export function GradesView({ c, update }: ViewProps) {
                       );
                       if (col.kind === "average")
                         return [
-                          ...col.parts.map((p) => <td key={p.id} className="n">{input(p.id, p.name)}</td>),
+                          ...col.parts.map((p) => <td key={p.id} className="n">{input(p, p.name)}</td>),
                           <td key={col.id} className="n">{x.gain > 0 && <small className="plus">+{fmt(x.gain)} </small>}{result}</td>,
                         ];
                       if (col.kind === "attendance") return <td key={col.id} className="n">{x.gain > 0 && <small className="plus">+{fmt(x.gain)} </small>}{result}</td>;
                       return (
                         <td key={col.id} className="n">
-                          {input(col.id, col.name)}
+                          {input(col, col.name)}
                           {(x.gain > 0 || x.recalculated !== null || (x.locked && x.final !== x.base)) && <> <small className="plus">+{fmt(x.gain)} =</small> {result}</>}
                         </td>
                       );
@@ -160,7 +149,7 @@ export function GradesView({ c, update }: ViewProps) {
               })}
             </tbody>
           </table>
-        </div>
+        </div>}
       </div>
       {addDialog}
       {detail && <StudentDialog c={c} update={update} id={detail} onClose={() => setDetail("")} />}

@@ -10,6 +10,16 @@ export interface Student {
   joined?: string;
   /** Ngày huỷ lớp (yyyy-mm-dd). */
   withdrawn?: string;
+  /** Mã nhóm. */
+  group?: string;
+}
+
+export interface Group {
+  id: string;
+  name: string;
+  topic?: string;
+  /** Mã sinh viên của nhóm trưởng. */
+  leader?: string;
 }
 
 export interface Session {
@@ -39,6 +49,8 @@ export interface Part {
   id: string;
   name: string;
   weight: number;
+  /** Chấm theo nhóm: cả nhóm nhận điểm nhóm, trừ người có điểm riêng. */
+  byGroup?: boolean;
 }
 
 /** Điểm đã chốt khi xuất: giá trị đã làm tròn và số điểm cộng đã dùng cho cột này. */
@@ -56,6 +68,8 @@ export interface Column {
   parts: Part[];
   /** Cột trung bình: bài chưa có điểm tính là 0 (nếu không thì bỏ qua). */
   missingAsZero: boolean;
+  /** Như Part.byGroup, cho cột nhập điểm trực tiếp. */
+  byGroup?: boolean;
   lock?: Lock;
 }
 
@@ -97,6 +111,8 @@ export interface ClassRoom {
   bonuses: Bonus[];
   columns: Column[];
   grades: Record<string, Record<string, number>>; // cột hoặc bài → sinh viên → điểm
+  groups?: Group[];
+  groupGrades?: Record<string, Record<string, number>>; // cột hoặc bài → nhóm → điểm
   rules: Rules;
   exports: ExportRecord[];
   /** Loại hình đào tạo (LEC, LAB, PRJ...), dùng cho phiếu kê khối lượng. */

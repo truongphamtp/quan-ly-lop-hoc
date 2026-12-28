@@ -138,3 +138,13 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } fieldset > * + * { 
 .kind select { width: 100%; margin-bottom: 8px; }
 .toptitle { padding-bottom: 14px; }
 .side nav button.report { color: var(--accent); padding: 5px 8px; } .side nav button.report.on { color: var(--on-accent); }
+textarea { font: inherit; color: inherit; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px; resize: vertical; -webkit-user-select: text; user-select: text; }
+textarea:focus { box-shadow: 0 0 0 2px var(--accent); }
+.groupview { display: grid; grid-template-columns: 270px 1fr; grid-gap: 16px; padding: 16px; align-items: start; }
+.groupgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); grid-gap: 16px; align-items: start; } .groupgrid > .empty { grid-column: 1 / -1; }
+.groupcard > * + * { margin-top: 8px; } .groupcard > input, .groupcard > button { width: 100%; }
+.groupcard input.strong { font-weight: 600; border-color: transparent; background: none; padding-left: 0; } .groupcard input.strong:hover, .groupcard input.strong:focus { border-color: var(--line); padding-left: 8px; }
+.person { display: flex; align-items: flex-start; padding: 3px 0; } .person > span { margin-left: 8px; } .person input { margin-top: 3px; }
+button.icon.star { color: var(--amber); }
+td.topic { white-space: normal; min-width: 160px; }
+.sheet td .tag + input { margin-left: 4px; }

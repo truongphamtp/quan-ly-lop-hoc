@@ -17,7 +17,7 @@ export function SettingsView({ c, update, onDelete }: ViewProps & { onDelete: ()
   const num = (k: "base" | "absent" | "excused" | "latePerAbsence" | "warnAt" | "freeAbsences", label: string, hint?: string, max = 100) => (
     <Field label={label} hint={hint}><NumInput label={label} value={r[k]} min={0} max={max} onChange={(v) => rule(k, v!)} /></Field>
   );
-  const count = (ids: string[]) => ids.reduce((t, id) => t + Object.keys(c.grades[id] ?? {}).length, 0);
+  const count = (ids: string[]) => ids.reduce((t, id) => t + Object.keys(c.grades[id] ?? {}).length + Object.keys(c.groupGrades?.[id] ?? {}).length, 0);
   const free = c.columns.filter((x) => !r.bonusTargets.some((t) => t.columnId === x.id));
   const targets = (f: (t: Rules["bonusTargets"]) => void) => update((d) => f(d.rules.bonusTargets));
 
@@ -142,7 +142,10 @@ function Backups({ c, update }: ViewProps) {
             onChange={async (e) => {
               const b = list.find((x) => x.day === Number(e.target.value));
               if (b && (await ui.ask({ title: "Khôi phục bản sao lưu?", text: `Toàn bộ dữ liệu lớp, kể cả phần người dạy cùng đã nhập, quay về đầu ngày ${label(b.day)}. Có thể bấm “Hoàn tác” để trở lại hiện tại.`, ok: "Khôi phục" })))
-                update((d) => void Object.assign(d, b.data));
+                update((d) => {
+                  for (const k of Object.keys(d)) if (!(k in b.data)) delete (d as unknown as Record<string, unknown>)[k];
+                  Object.assign(d, b.data);
+                });
             }}
           >
             <option value="">Quay về bản tự động…</option>

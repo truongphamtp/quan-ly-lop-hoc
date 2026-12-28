@@ -21,7 +21,7 @@ export function StudentDialog({ c, update, id, onClose }: ViewProps & { id: stri
   return (
     <Modal wide title={`${s.last} ${s.first}`} onClose={onClose}>
       <div className="stack">
-        <p className="dim">Mã sinh viên <span className="id">{s.id}</span> · Sinh ngày {s.dob || "chưa có"}{s.status === "withdrawn" && " · Đã huỷ lớp"}{s.joined && ` · Vào lớp ${isoToVn(s.joined)}`}</p>
+        <p className="dim">Mã sinh viên <span className="id">{s.id}</span> · Sinh ngày {s.dob || "chưa có"}{s.status === "withdrawn" && " · Đã huỷ lớp"}{(g => g && ` · ${g.name}${g.leader === s.id ? " (nhóm trưởng)" : ""}`)(c.groups?.find((x) => x.id === s.group))}{s.joined && ` · Vào lớp ${isoToVn(s.joined)}`}</p>
         <div className="card stack">
           <h3>Điểm</h3>
           <table>

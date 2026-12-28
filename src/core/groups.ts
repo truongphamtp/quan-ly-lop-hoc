@@ -1,0 +1,152 @@
+/** Nhóm sinh viên: một cách chia cho cả kỳ. Mỗi sinh viên thuộc nhiều nhất một nhóm. */
+import { gradeOf } from "./score";
+import type { Cell, ClassRoom, Column, Group, Sheet, Student } from "./types";
+import { newId, plain } from "./util";
+
+export interface Input {
+  id: string;
+  name: string;
+  byGroup?: boolean;
+}
+/** Các chỗ nhập điểm của một cột: chính cột đó, hoặc từng bài của cột trung bình. */
+export const inputsOf = (col: Column): Input[] => (col.kind === "manual" ? [col] : col.kind === "average" ? col.parts : []);
+const groupInputs = (c: ClassRoom) => c.columns.flatMap(inputsOf).filter((x) => x.byGroup);
+
+export const groupsOf = (c: ClassRoom) => c.groups ?? [];
+/** Người đang học trong nhóm; không có mã nhóm thì là những người chưa có nhóm. */
+export function membersOf(c: ClassRoom, id: string | null) {
+  const known = new Set(groupsOf(c).map((g) => g.id));
+  return c.students.filter((s) => s.status === "active" && (id ? s.group === id : !s.group || !known.has(s.group)));
+}
+
+/** Chuyển sinh viên sang nhóm khác. Điểm đã có mà nhóm mới chưa có thì giữ lại thành điểm riêng, không để mất. */
+export function moveTo(c: ClassRoom, ids: string[], group: string | null) {
+  const inputs = groupInputs(c);
+  for (const s of c.students) {
+    if (!ids.includes(s.id) || (s.group ?? null) === group) continue;
+    const before = inputs.map((x) => gradeOf(c, x, s));
+    const old = groupsOf(c).find((g) => g.id === s.group);
+    if (old?.leader === s.id) delete old.leader;
+    if (group) s.group = group;
+    else delete s.group;
+    inputs.forEach((x, i) => {
+      const v = before[i];
+      if (v !== null && gradeOf(c, x, s) === null) (c.grades[x.id] ??= {})[s.id] = v;
+    });
+  }
+}
+
+export function removeGroup(c: ClassRoom, id: string) {
+  // Cả người đã huỷ lớp, để khi quay lại không còn trỏ vào nhóm đã xoá.
+  moveTo(c, c.students.filter((s) => s.group === id).map((s) => s.id), null);
+  c.groups = groupsOf(c).filter((g) => g.id !== id);
+  for (const all of Object.values(c.groupGrades ?? {})) delete all[id];
+}
+
+export function addGroup(c: ClassRoom, name?: string): Group {
+  const top = groupsOf(c).reduce((m, g) => Math.max(m, Number(plain(g.name).match(/^nhom (\d+)$/)?.[1] ?? 0)), 0);
+  const g: Group = { id: newId(), name: name ?? `Nhóm ${top + 1}` };
+  (c.groups ??= []).push(g);
+  return g;
+}
+
+/** Chia ngẫu nhiên thành `count` nhóm mới, số người giữa các nhóm hơn kém nhau nhiều nhất một. */
+export function divide(c: ClassRoom, ids: string[], count: number, random: () => number = Math.random) {
+  const all = [...ids];
+  for (let i = all.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [all[i], all[j]] = [all[j], all[i]];
+  }
+  const made = Array.from({ length: Math.min(count, all.length) }, () => addGroup(c).id);
+  made.forEach((g, k) => moveTo(c, all.filter((_, i) => i % made.length === k), g));
+}
+
+/** Bật hoặc tắt chấm theo nhóm. Khi tắt, điểm nhóm được chép xuống từng người. */
+export function setByGroup(c: ClassRoom, id: string, on: boolean) {
+  const x = c.columns.flatMap(inputsOf).find((i) => i.id === id);
+  if (!x) return;
+  if (!on) {
+    for (const s of c.students) {
+      const v = gradeOf(c, x, s);
+      if (v !== null) (c.grades[id] ??= {})[s.id] = v;
+    }
+    delete c.groupGrades?.[id];
+    delete x.byGroup;
+  } else x.byGroup = true;
+}
+
+export function setGroupGrade(c: ClassRoom, id: string, group: string, v: number | null) {
+  const g = ((c.groupGrades ??= {})[id] ??= {});
+  if (v === null) delete g[group];
+  else g[group] = v;
+}
+
+/** Điểm của một người. Để trống hoặc trùng điểm nhóm thì quay về theo nhóm, khác thì thành điểm riêng. */
+export function setGrade(c: ClassRoom, x: Input, sid: string, v: number | null) {
+  const g = (c.grades[x.id] ??= {});
+  delete g[sid];
+  const s = c.students.find((y) => y.id === sid);
+  if (v !== null && !(x.byGroup && s && gradeOf(c, x, s) === v)) g[sid] = v;
+}
+
+export interface Pasted {
+  rows: { id: string; group: string; topic: string }[];
+  /** Dòng không khớp sinh viên nào, hoặc không có tên nhóm. */
+  skipped: string[];
+}
+
+/** Đọc danh sách dán từ Excel: mỗi dòng có mã sinh viên (hoặc họ tên) rồi tới nhóm, và có thể thêm đề tài. */
+export function parsePasted(c: ClassRoom, raw: string): Pasted {
+  const out: Pasted = { rows: [], skipped: [] };
+  const active = c.students.filter((s) => s.status === "active");
+  const byId = new Map(active.map((s) => [s.id, s]));
+  const byName = new Map<string, typeof active>();
+  for (const s of active) {
+    const k = plain(`${s.last} ${s.first}`);
+    byName.set(k, [...(byName.get(k) ?? []), s]);
+  }
+  const found: { s: Student; before: string; after: string[] }[] = [];
+  raw.replace(/\r/g, "").split("\n").forEach((line, n) => {
+    if (!line.trim()) return;
+    const cells = line.split("\t").map((x) => x.trim());
+    let at = cells.findIndex((x) => byId.has(x));
+    let s = byId.get(cells[at]);
+    if (!s) {
+      at = cells.findIndex((x) => byName.get(plain(x))?.length === 1);
+      s = byName.get(plain(cells[at] ?? ""))?.[0];
+    }
+    if (!s) return void (n > 0 && out.skipped.push(cells.filter(Boolean).join(" ")));
+    const own = new Set([s.last, s.first, `${s.last} ${s.first}`, s.dob, s.id].map(plain));
+    const after = cells.slice(at + 1).filter((x) => x && !own.has(plain(x)));
+    found.push({ s, before: at > 0 ? cells[0] : "", after });
+  });
+  // Cột nhóm chỉ nằm trước mã sinh viên khi không dòng nào có gì ở sau; nếu không, cột đầu là số thứ tự.
+  const leading = !found.some((x) => x.after.length);
+  let above = "";
+  for (const { s, before, after } of found) {
+    // Ô trống là ô gộp của Excel, thuộc nhóm ở dòng trên.
+    if (leading) above = before || above;
+    const name = leading ? above : after[0];
+    if (!name) out.skipped.push(`${s.last} ${s.first} (không có nhóm)`);
+    else out.rows.push({ id: s.id, group: /^\d+$/.test(name) ? `Nhóm ${Number(name)}` : name, topic: after[1] ?? "" });
+  }
+  return out;
+}
+
+export function applyPasted(c: ClassRoom, p: Pasted) {
+  for (const r of p.rows) {
+    const g = groupsOf(c).find((x) => plain(x.name) === plain(r.group)) ?? addGroup(c, r.group);
+    if (r.topic) g.topic = r.topic;
+    moveTo(c, [r.id], g.id);
+  }
+}
+
+/** Danh sách nhóm để gửi sinh viên. */
+export function groupSheet(c: ClassRoom): Sheet {
+  const rows: Cell[][] = [["Nhóm", "Đề tài", "STT", "Mã sinh viên", "Họ lót", "Tên", "Vai trò"]];
+  const add = (name: string, topic: string, id: string | null, leader?: string) =>
+    membersOf(c, id).forEach((s, i) => rows.push([name, topic, i + 1, s.id, s.last, s.first, s.id === leader ? "Nhóm trưởng" : ""]));
+  for (const g of groupsOf(c)) add(g.name, g.topic ?? "", g.id, g.leader);
+  add("Chưa có nhóm", "", null);
+  return { name: "Nhóm", rows };
+}

@@ -1,6 +1,6 @@
 [package]
 name = "quan-ly-lop-hoc"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
 
 [workspace]

@@ -8,7 +8,7 @@
  */
 import { cleanTargets, defaultRules, makeColumn } from "./classroom";
 import { sortSessions } from "./roster";
-import type { Bonus, ClassRoom, Column, ExportRecord, Mark, Session, Student } from "./types";
+import type { Bonus, ClassRoom, Column, ExportRecord, Group, Mark, Session, Student } from "./types";
 
 export interface Entry {
   /** null = đã xoá. */
@@ -34,11 +34,13 @@ export const emptyDoc = (): Doc => ({ seen: {}, items: {} });
 
 const enc = encodeURIComponent;
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
-const LISTS = [["student", "students"], ["session", "sessions"], ["column", "columns"], ["bonus", "bonuses"]] as const;
+const LISTS = [["student", "students"], ["session", "sessions"], ["column", "columns"], ["bonus", "bonuses"], ["group", "groups"]] as const;
 /** Mục chỉ phục vụ việc đồng bộ, không thuộc dữ liệu lớp. */
 const META = /^(conflict|device)\//;
+/** Các loại mục bản này hiểu. Loại khác do bản mới hơn ghi thì để nguyên, không coi là đã xoá. */
+const KNOWN = /^(info|rules|logbook|student|session|column|bonus|group|order|mark|grade|ggrade|export)\//;
 /** Mục mà hai bên khác nhau thì chọn tự động, không cần hỏi. */
-const QUIET = /^(conflict|device|order|export|info\/createdAt)(\/|$)/;
+const QUIET = /^(conflict|device|order|export|info\/createdAt|student\/[^/]+\/group)(\/|$)/;
 
 export function flatten(c: ClassRoom): Map<string, unknown> {
   const m = new Map<string, unknown>();
@@ -47,11 +49,13 @@ export function flatten(c: ClassRoom): Map<string, unknown> {
   fields(["info"], { name: c.name, code: c.code, term: c.term, createdAt: c.createdAt, kind: c.kind, teachers: c.teachers });
   fields(["rules"], c.rules);
   fields(["logbook"], c.logbook);
-  for (const [name, list] of LISTS) for (const x of c[list]) fields([name, x.id], x);
+  for (const [name, list] of LISTS) for (const x of c[list] ?? []) fields([name, x.id], x);
   put(["order", "student"], c.students.map((s) => s.id));
   put(["order", "column"], c.columns.map((s) => s.id));
+  if (c.groups?.length) put(["order", "group"], c.groups.map((s) => s.id));
   for (const [s, marks] of Object.entries(c.marks)) fields(["mark", s], marks);
   for (const [s, grades] of Object.entries(c.grades)) fields(["grade", s], grades);
+  for (const [s, grades] of Object.entries(c.groupGrades ?? {})) fields(["ggrade", s], grades);
   for (const x of c.exports) put(["export", `${x.at}|${x.columnName}`], x);
   return m;
 }
@@ -99,6 +103,8 @@ export function unflatten(doc: Doc, local: { id: string; archived: boolean }): C
     rules: { ...defaultRules(), ...flat.rules },
     exports: (Object.values(flat.export ?? {}) as ExportRecord[]).sort((a, b) => (a.at < b.at ? -1 : 1)),
   };
+  if (tree.has("group")) c.groups = list<Group>("group", { name: "" });
+  if (tree.has("ggrade")) c.groupGrades = table<number>("ggrade");
   if (flat.info?.kind) c.kind = info("kind");
   if (flat.info?.teachers) c.teachers = flat.info.teachers as ClassRoom["teachers"];
   if (flat.logbook) c.logbook = { subject: "", subjectCode: "", classCode: "", ...flat.logbook };
@@ -114,7 +120,7 @@ export function record(doc: Doc, c: ClassRoom, device: string, now: number): Doc
   const flat = flatten(c);
   const changes: [string, unknown][] = [];
   for (const [key, v] of flat) if (!doc.items[key] || !same(doc.items[key].v, v)) changes.push([key, v]);
-  for (const key of Object.keys(doc.items)) if (doc.items[key].v !== null && !META.test(key) && !flat.has(key)) changes.push([key, null]);
+  for (const key of Object.keys(doc.items)) if (doc.items[key].v !== null && KNOWN.test(key) && !flat.has(key)) changes.push([key, null]);
   return stamp(doc, changes, device, now);
 }
 
@@ -169,8 +175,8 @@ export function merge(mine: Doc, theirs: Doc, device: string, now: number): Doc 
       if (kind !== name || field !== "id" || items[key].v !== null) continue;
       for (const [alive, dead] of [[mine, theirs], [theirs, mine]]) {
         if (!alive.items[key] || alive.items[key].v === null || dead.items[key]?.v !== null) continue;
-        const parts = kind === "column" ? ((alive.items[`column/${id}/parts`]?.v as { id: string }[]) ?? []).map((p) => `grade/${enc(p.id)}/`) : [];
-        const own = [`${kind}/${id}/`, ...(kind === "session" ? [`mark/${id}/`] : kind === "column" ? [`grade/${id}/`, ...parts] : [])];
+        const parts = kind === "column" ? ((alive.items[`column/${id}/parts`]?.v as { id: string }[]) ?? []).flatMap((p) => [`grade/${enc(p.id)}/`, `ggrade/${enc(p.id)}/`]) : [];
+        const own = [`${kind}/${id}/`, ...(kind === "session" ? [`mark/${id}/`] : kind === "column" ? [`grade/${id}/`, `ggrade/${id}/`, ...parts] : [])];
         const group = Object.keys(alive.items).filter((k) => alive.items[k].v !== null && own.some((p) => k.startsWith(p)));
         if (!group.some((k) => !knows(dead, alive.items[k]))) continue;
         doc = stamp(doc, group.map((k) => [k, alive.items[k].v]), device, now);
@@ -209,7 +215,7 @@ const FIELDS: Record<string, string> = {
   taken: "đã điểm danh", campus: "địa điểm", room: "phòng", content: "nội dung bài giảng", note: "ghi chú", hours: "thứ tự giờ",
   date: "ngày", time: "giờ", name: "tên", weight: "tỷ trọng", max: "điểm tối đa", parts: "các bài", lock: "điểm đã chốt",
   last: "họ lót", first: "tên", dob: "ngày sinh", status: "trạng thái", withdrawn: "ngày huỷ lớp", joined: "ngày vào lớp", term: "học kỳ", kind: "loại hình", teachers: "số người dạy", code: "mã lớp",
-  points: "số điểm", reason: "lý do", subject: "tên môn học", subjectCode: "mã môn học", classCode: "lớp",
+  points: "số điểm", reason: "lý do", subject: "tên môn học", subjectCode: "mã môn học", classCode: "lớp", group: "nhóm", topic: "đề tài", leader: "nhóm trưởng", byGroup: "chấm theo nhóm",
   base: "điểm chuyên cần ban đầu", absent: "mức trừ khi vắng", excused: "mức trừ khi có phép", freeAbsences: "số lần nghỉ được miễn",
   latePerAbsence: "số lần muộn bằng 1 vắng", lateRemainder: "lần muộn còn lẻ", warnAt: "mức cảnh báo", bonusTargets: "cột nhận điểm cộng", decimals: "làm tròn điểm",
 };
@@ -222,9 +228,13 @@ export function describe(c: ClassRoom, key: string): string {
     const s = c.students.find((x) => x.id === id);
     return s ? `${s.last} ${s.first}` : id;
   };
+  const input = (id: string) => c.columns.find((x) => x.id === id)?.name ?? c.columns.flatMap((x) => x.parts).find((p) => p.id === id)?.name ?? "Cột đã xoá";
   const field = FIELDS[b ?? a] ?? b ?? a;
   if (kind === "mark") return `${session(a)}, ${student(b)}`;
-  if (kind === "grade") return `${c.columns.find((x) => x.id === a)?.name ?? c.columns.flatMap((x) => x.parts).find((p) => p.id === a)?.name ?? "Cột đã xoá"}, ${student(b)}`;
+  if (kind === "grade") return `${input(a)}, ${student(b)}`;
+  const group = (id: string) => c.groups?.find((g) => g.id === id)?.name || "Nhóm đã xoá";
+  if (kind === "ggrade") return `${input(a)}, ${group(b)}`;
+  if (kind === "group") return `${group(a)}, ${field}`;
   if (kind === "session") return `${session(a)}, ${field}`;
   if (kind === "student") return `${student(a)}, ${field}`;
   if (kind === "column") return `Cột ${c.columns.find((x) => x.id === a)?.name ?? "đã xoá"}, ${field}`;
@@ -232,9 +242,10 @@ export function describe(c: ClassRoom, key: string): string {
   return kind === "rules" ? `Quy định: ${field}` : kind === "logbook" ? `Sổ đầu bài: ${field}` : `Lớp: ${field}`;
 }
 
-export function show(key: string, v: unknown): string {
+export function show(key: string, v: unknown, c?: ClassRoom): string {
   if (v === null || v === "") return key.startsWith("mark/") ? "Có mặt" : "(trống)";
   if (key.startsWith("mark/")) return MARKS[String(v)] ?? String(v);
+  if (key.startsWith("group/") && key.endsWith("/leader")) return c ? describe(c, `student/${enc(String(v))}/`).split(",")[0] : String(v);
   if (typeof v === "boolean") return v ? "Có" : "Không";
   if (typeof v === "number") return String(v).replace(".", ",");
   if (Array.isArray(v)) return v.every((x) => typeof x !== "object") ? v.join(", ") : `${v.length} mục`;
@@ -244,7 +255,7 @@ export function show(key: string, v: unknown): string {
 
 const FORMAT = "quan-ly-lop-hoc-dong-bo";
 export const encodeDoc = (classId: string, doc: Doc) =>
-  JSON.stringify({ format: FORMAT, formatVersion: 1, classId, seen: doc.seen, items: Object.fromEntries(Object.entries(doc.items).map(([k, e]) => [k, [e.v, e.d, e.n, e.t]])) });
+  JSON.stringify({ format: FORMAT, formatVersion: 2, classId, seen: doc.seen, items: Object.fromEntries(Object.entries(doc.items).map(([k, e]) => [k, [e.v, e.d, e.n, e.t]])) });
 
 /** Ném lỗi khi file không đọc được, để không bao giờ ghi đè lên một file mình không hiểu. */
 export function decodeDoc(text: string): { classId: string; doc: Doc } {
@@ -255,6 +266,7 @@ export function decodeDoc(text: string): { classId: string; doc: Doc } {
     throw new Error("File trên Google Drive bị hỏng. Có thể khôi phục phiên bản cũ của file trong Google Drive.");
   }
   if (x?.format !== FORMAT || !x.classId || !x.items || !x.seen) throw new Error("File trên Google Drive không phải dữ liệu lớp của ứng dụng.");
-  if (x.formatVersion !== 1) throw new Error("Lớp này được lưu bằng bản ứng dụng mới hơn. Hãy cập nhật ứng dụng.");
+  // 2: thêm nhóm. Bản cũ không hiểu nhóm sẽ xoá mất nên phải chặn nó.
+  if (x.formatVersion !== 1 && x.formatVersion !== 2) throw new Error("Lớp này được lưu bằng bản ứng dụng mới hơn. Hãy cập nhật ứng dụng.");
   return { classId: x.classId, doc: { seen: x.seen, items: Object.fromEntries(Object.entries(x.items).map(([k, [v, d, n, t]]) => [k, { v, d, n, t }])) } };
 }
