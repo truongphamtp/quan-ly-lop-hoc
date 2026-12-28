@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { PageCells } from "./core/logbook";
 import type { ClassRoom, Sheet } from "./core/types";
 
 const inApp = "__TAURI_INTERNALS__" in window;
@@ -67,7 +68,7 @@ export async function setTemplate(file: File | null): Promise<void> {
   const bytes = file && Array.from(new Uint8Array(await file.arrayBuffer()));
   if (!useDev) await invoke("set_template", { bytes });
 }
-export async function saveLogbook(name: string, sheet: string, pages: Record<string, string>[]): Promise<string | null> {
+export async function saveLogbook(name: string, sheet: string, pages: PageCells[]): Promise<string | null> {
   return useDev ? dev("logbook", JSON.stringify({ name, sheet, pages })) : invoke("save_logbook", { name, sheet, pages });
 }
 

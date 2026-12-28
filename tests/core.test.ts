@@ -301,8 +301,9 @@ describe("sổ đầu bài", () => {
     expect(h).toEqual({ lecturer: "Giảng Viên A", subject: "Lớp thử", subjectCode: "IB 404", classCode: "F" });
     const [a, b, ...rest] = buildPages(c, c.sessions, h, l);
     expect(rest).toEqual([]);
-    expect(a).toMatchObject({ A13: "5", B13: "31/12/26", D13: "o\ný\no", E13: "\u008c\u008d\u0083\n\u0084\u0085", F13: "2", G13: "301", H13: "HKN", I13: "3", J13: "Chương 1", M3: "Trang số: 01", M5: "Lớp: F" });
-    expect(Object.keys(a).filter((k) => k.endsWith("14")).sort()).toEqual(["A14", "B14", "D14", "E14", "F14"]);
+    expect(a).toMatchObject({ A13: "5", B13: "31/12/26", C13: "Sáng (M)\nChiều (A)\nTối     (E)", D13: { text: "o\ný\no", font: "Wingdings", size: 9 }, E13: "\u008c\u008d\u0083\n\u0084\u0085", F13: "2", G13: "301", H13: "HKN", I13: "3", J13: "Chương 1", M3: "Trang số: 01", M5: "Lớp: F" });
+    expect(Object.keys(a).filter((k) => k.endsWith("14")).sort()).toEqual(["A14", "B14", "C14", "D14", "E14", "F14"]);
+    expect([b.C23, b.D23]).toEqual([a.C13, { text: "o\no\no", font: "Wingdings", size: 9 }]);
     // Tổng giờ tính riêng từng trang: 11 và 3 buổi, mỗi buổi 2 giờ.
     expect([l.sum, a.F25, b.F25]).toEqual(["F25", "22", "6"]);
     expect([b.M3, b.A15, b.A16]).toEqual(["Trang số: 02", "5", undefined]);

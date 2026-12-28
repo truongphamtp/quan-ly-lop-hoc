@@ -7,8 +7,16 @@ use std::io::{Cursor, Read, Write};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 
+/// Nội dung một ô. `Run` dùng khi cần cỡ chữ khác với định dạng của ô mà không sửa định dạng đó.
+#[derive(serde::Deserialize, Debug, Clone)]
+#[serde(untagged)]
+pub enum Value {
+    Text(String),
+    Run { text: String, font: String, size: u32 },
+}
+
 /// Các ô cần điền của một trang: "J5" → nội dung.
-pub type Page = BTreeMap<String, String>;
+pub type Page = BTreeMap<String, Value>;
 type Parts = Vec<(String, Vec<u8>)>;
 
 fn bad(e: impl std::fmt::Display) -> String {
@@ -32,7 +40,11 @@ fn value(a: &quick_xml::events::attributes::Attribute) -> Result<String, String>
     quick_xml::escape::unescape(raw).map(|v| v.into_owned()).map_err(bad)
 }
 
-fn write_cell(w: &mut Writer<Vec<u8>>, r: &str, style: Option<&str>, text: &str) -> Result<(), String> {
+fn write_cell(w: &mut Writer<Vec<u8>>, r: &str, style: Option<&str>, value: &Value) -> Result<(), String> {
+    let (text, run) = match value {
+        Value::Text(t) => (t, None),
+        Value::Run { text, font, size } => (text, Some((font, size.to_string()))),
+    };
     let mut c = BytesStart::new("c");
     c.push_attribute(("r", r));
     if let Some(s) = style {
@@ -44,22 +56,29 @@ fn write_cell(w: &mut Writer<Vec<u8>>, r: &str, style: Option<&str>, text: &str)
     c.push_attribute(("t", "inlineStr"));
     let mut t = BytesStart::new("t");
     t.push_attribute(("xml:space", "preserve"));
-    for e in [
-        Event::Start(c),
-        Event::Start(BytesStart::new("is")),
-        Event::Start(t),
-        Event::Text(BytesText::new(text)),
-        Event::End(BytesEnd::new("t")),
-        Event::End(BytesEnd::new("is")),
-        Event::End(BytesEnd::new("c")),
-    ] {
+    let mut events = vec![Event::Start(c), Event::Start(BytesStart::new("is"))];
+    if let Some((font, size)) = &run {
+        events.push(Event::Start(BytesStart::new("r")));
+        events.push(Event::Start(BytesStart::new("rPr")));
+        // charset 2: font ký hiệu như Wingdings.
+        for (tag, val) in [("rFont", font.as_str()), ("charset", "2"), ("sz", size.as_str())] {
+            events.push(Event::Empty(BytesStart::new(tag).with_attributes([("val", val)])));
+        }
+        events.push(Event::End(BytesEnd::new("rPr")));
+    }
+    events.extend([Event::Start(t), Event::Text(BytesText::new(text)), Event::End(BytesEnd::new("t"))]);
+    if run.is_some() {
+        events.push(Event::End(BytesEnd::new("r")));
+    }
+    events.extend([Event::End(BytesEnd::new("is")), Event::End(BytesEnd::new("c"))]);
+    for e in events {
         w.write_event(e).map_err(bad)?;
     }
     Ok(())
 }
 
 fn patch_sheet(xml: &[u8], page: &Page, is_copy: bool) -> Result<Vec<u8>, String> {
-    let mut rows: BTreeMap<u32, BTreeMap<u32, (&str, &str)>> = BTreeMap::new();
+    let mut rows: BTreeMap<u32, BTreeMap<u32, (&str, &Value)>> = BTreeMap::new();
     for (r, text) in page {
         let (col, row) = split_ref(r).ok_or_else(|| format!("Tên ô không hợp lệ: {r}"))?;
         rows.entry(row).or_default().insert(col, (r, text));
@@ -356,7 +375,7 @@ mod tests {
         s
     }
     fn page(cells: &[(&str, &str)]) -> Page {
-        cells.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+        cells.iter().map(|(a, b)| (a.to_string(), Value::Text(b.to_string()))).collect()
     }
 
     #[test]
@@ -390,6 +409,13 @@ mod tests {
         assert!(book.contains("localSheetId=\"1\">'Mâu Sổ đầu bài (2)'!$A$3:$M$28</definedName>"), "{book}");
         assert!(part(&out, "[Content_Types].xml").contains("/xl/worksheets/sheet1_p2.xml"));
         assert!(part(&out, "xl/worksheets/_rels/sheet1_p2.xml.rels").contains("/xl/printerSettings/printerSettings1_p2.bin"));
+    }
+
+    #[test]
+    fn co_chu_rieng_khong_doi_dinh_dang_o() {
+        let v: Page = serde_json::from_str(r#"{"D13":{"text":"o\nx\no","font":"Wingdings","size":9}}"#).unwrap();
+        let out = part(&fill(TEMPLATE, NAME, &[v]).unwrap(), "xl/worksheets/sheet1.xml");
+        assert!(out.contains("<c r=\"D13\" s=\"35\" t=\"inlineStr\"><is><r><rPr><rFont val=\"Wingdings\"/><charset val=\"2\"/><sz val=\"9\"/></rPr><t xml:space=\"preserve\">o\nx\no</t></r></is></c>"));
     }
 
     #[test]

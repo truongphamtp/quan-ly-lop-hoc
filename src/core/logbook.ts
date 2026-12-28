@@ -86,6 +86,8 @@ export interface Layout {
   /** Vị trí hàng dữ liệu (tính từ 0). */
   rows: number[];
   cols: Partial<Record<Field, number>>;
+  /** Cột ghi chữ Sáng, Chiều, Tối. */
+  partLabel: number;
   /** Ô ghi tổng số giờ dạy của trang, ở dòng “Tổng (Total)”. */
   sum: string | null;
   grid: Cell[][];
@@ -128,6 +130,7 @@ export function readLayout(sheet: Sheet): Layout {
   const boxes = grid[rows[0]].findIndex((x) => text(x) === "ooo");
   if (boxes >= 0) cols.part = boxes;
   else problems.push("Không nhận ra ba ô vuông Sáng, Chiều, Tối trong mẫu, cần đánh dấu tay.");
+  const partLabel = grid[rows[0]].findIndex((x) => /^sang .*chieu .*toi/.test(plain(text(x))));
   if (cols.hour !== undefined && !HOURS.every((h) => String(grid[rows[0]][cols.hour!] ?? "").includes(CIRCLES[h - 1]))) {
     delete cols.hour;
     problems.push("Không nhận ra các số giờ khoanh tròn trong mẫu, cần đánh dấu tay.");
@@ -165,6 +168,7 @@ export function readLayout(sheet: Sheet): Layout {
     sheetName: sheet.name,
     rows,
     cols,
+    partLabel,
     sum,
     grid,
     head: {
@@ -180,7 +184,16 @@ export function readLayout(sheet: Sheet): Layout {
   };
 }
 
-export type PageCells = Record<string, string>;
+/** Chữ thường, hoặc chữ có font và cỡ riêng (không đổi định dạng của ô). */
+export type CellText = string | { text: string; font: string; size: number };
+export type PageCells = Record<string, CellText>;
+
+/** Ba ô vuông, mỗi ô một dòng. Cỡ 9 để đủ ba dòng trong chiều cao hàng của mẫu và thẳng với chữ bên cạnh. */
+const boxes3 = (part: DayPart | null): CellText => ({
+  text: (Object.keys(DAY_PARTS) as DayPart[]).map((k) => (k === part ? CROSS : "o")).join("\n"),
+  font: "Wingdings",
+  size: 9,
+});
 
 /** Nội dung từng trang. Ô không có dữ liệu thì không ghi, nên giữ nguyên dấu chấm của mẫu. */
 export function buildPages(c: ClassRoom, sessions: Session[], h: LogHeader, l: Layout): PageCells[] {
@@ -194,6 +207,11 @@ export function buildPages(c: ClassRoom, sessions: Session[], h: LogHeader, l: L
       [l.head.classCode]: l.classPrefix + h.classCode.trim(),
       [l.head.page]: l.pagePrefix + String(p + 1).padStart(2, "0"),
     };
+    // Mẫu gốc để ba buổi tự xuống dòng nên mỗi máy ngắt một kiểu. Ngắt dòng cố định cho mọi hàng, kể cả hàng trống.
+    for (const row of l.rows) {
+      if (l.partLabel >= 0) page[cellRef(row, l.partLabel)] = text(l.grid[row][l.partLabel]).replace(/\s+(?=Chiều|Tối)/g, "\n");
+      if (l.cols.part !== undefined) page[cellRef(row, l.cols.part)] = boxes3(null);
+    }
     sessions.slice(p * size, (p + 1) * size).forEach((s, i) => {
       const row = l.rows[i];
       const put = (f: Field, v: string | number | null | undefined) => {
@@ -207,7 +225,7 @@ export function buildPages(c: ClassRoom, sessions: Session[], h: LogHeader, l: L
       const hours = hoursOf(s);
       put("day", weekday(s.date));
       put("date", `${d}/${m}/${y.slice(2)}`);
-      if (part) put("part", (Object.keys(DAY_PARTS) as DayPart[]).map((k) => (k === part ? CROSS : "o")).join("\n")); // mỗi ô một dòng, thẳng hàng với Sáng, Chiều, Tối
+      if (part && l.cols.part !== undefined) page[cellRef(row, l.cols.part)] = boxes3(part);
       if (hours.length) put("hour", hours.reduce((t, n) => t.replace(CIRCLES[n - 1], FILLED[n - 1]), raw("hour")));
       put("total", hours.length || null);
       put("room", s.room);
