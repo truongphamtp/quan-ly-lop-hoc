@@ -148,3 +148,78 @@ textarea:focus { box-shadow: 0 0 0 2px var(--accent); }
 button.icon.star { color: var(--amber); }
 td.topic { white-space: normal; min-width: 160px; }
 .sheet td .tag + input { margin-left: 4px; }
+button.back, button.small { display: none; }
+
+/* Màn hình chạm: nút và ô nhập to hơn, kể cả máy tính bảng dùng giao diện hai cột. */
+@media (pointer: coarse) {
+  body { font-size: 15px; }
+  button, .filebtn, input:not([type=checkbox]):not([type=file]), select { padding: 9px 12px; }
+  input[type=checkbox] { width: 20px; height: 20px; flex: none; }
+  input.num { width: 72px; }
+  button.icon { padding: 8px 14px; font-size: 18px; } button.link { padding: 6px 0; white-space: normal; }
+  .sheet td input.num { width: 70px; padding: 8px; border-color: var(--line); }
+  .side nav button { padding: 12px 10px; }
+  .seg button { padding: 9px 12px; } .hours button { padding: 9px 10px; }
+  td button.link { white-space: nowrap; } td, th { padding-left: 8px; padding-right: 8px; }
+  .bar > input.grow { min-width: 160px; }
+  .side { width: 205px; } .sessions { width: 160px; } .keys { display: none; }
+  .bar.row { flex-wrap: wrap; } .bar.row > * { margin: 3px 8px 3px 0; }
+  .tabs { overflow-x: auto; } .tabs button { flex: none; padding: 11px 2px; }
+}
+
+/* Điện thoại, máy gập, máy tính bảng cầm dọc, điện thoại xoay ngang.
+   Cửa sổ máy tính không nhỏ hơn 960x600 nên không bao giờ vào đây. */
+@media (max-width: 900px), (max-height: 500px) {
+  h1 { font-size: 18px; }
+  .app { display: block; }
+  .side { width: 100%; height: 100%; border: 0; padding: 14px 12px; }
+  .side nav button { padding: 13px 10px; } .side nav button.report { padding: 10px; }
+  .side nav button.on, .side nav button.report.on { background: none; color: var(--text); } .side nav button.report.on { color: var(--accent); }
+  .main { height: 100%; }
+  .app.home .main, .app:not(.home) .side { display: none; }
+  button.back { display: block; border: 0; background: none; padding: 8px 8px 8px 0; color: var(--accent); flex: none; }
+  .top { padding: 6px 12px 0; } .toptitle { padding-bottom: 0; } .top.row { padding-bottom: 6px; }
+  .top h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tabs { margin: 2px -12px 0; padding: 0 12px; overflow-x: auto; } .tabs button { flex: none; padding: 11px 2px; margin-right: 20px; }
+  .view { padding: 12px; }
+  .view > .row, .card.row, .card > .row, .bar.row, .stack > .row { flex-wrap: wrap; }
+  .view > .row > *, .card.row > *, .card > .row > *, .bar.row > *, .stack > .row > * { margin: 4px 8px 4px 0; }
+  .view.split { display: block; overflow: auto; }
+  .pane { display: block; } .bar { padding: 6px 12px; }
+  button.small { display: block; } .pane:not(.more) .extra { display: none; }
+  .bar > input.grow, .view > .row > input.grow { flex: 1 1 100%; margin-right: 0; }
+  .row > input:not(.num):not([type=checkbox]) { min-width: 130px; }
+  .card { overflow-x: auto; } .bar > span.grow { flex: 1 1 100%; }
+  .scroll { overflow: visible; } .scroll.sheet { overflow: auto; }
+  .sessions { width: auto; display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px 12px; align-items: center; }
+  .sessions > button { width: auto; flex: none; margin: 0 4px 0 0; padding: 8px 10px; }
+  .sessions > .kind { flex: none; width: 150px; margin-right: 8px; } .kind small { display: none; } .kind select { margin: 0; }
+  .groupview { grid-template-columns: 1fr; }
+  .groupview { padding: 12px; }
+  .sheet th.pin, .sheet td.pin { min-width: 112px; max-width: 42vw; } .sheet td.pin button.link { white-space: normal; }
+  .modal, .modal.wide { width: 100%; max-width: 96vw; max-height: 96vh; }
+  .modal footer { flex-wrap: wrap; } .modal .body > .row, .modal .stack > .row { flex-wrap: wrap; }
+  .toast { width: 90vw; max-width: none; text-align: center; }
+
+  /* Điểm danh: mỗi sinh viên một thẻ. */
+  .roll thead { display: none; }
+  .roll, .roll tbody { display: block; }
+  .roll tr { display: flex; flex-wrap: wrap; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .roll td { border: 0; padding: 2px 0; background: none !important; }
+  .roll td:nth-child(1) { width: 30px; text-align: left; } .roll td:nth-child(2) { flex: 1; white-space: normal; font-size: 16px; }
+  .roll td:nth-child(3) { color: var(--dim); font-size: 13px; }
+  .roll td:nth-child(4) { flex: 1 1 100%; } .roll .seg { display: flex; } .roll .seg button { flex: 1; padding: 11px 2px; }
+  .roll td:nth-child(5) { flex: 1; } .roll td:nth-child(5) .icon { border: 1px solid var(--line); padding: 5px 16px; } .roll td:nth-child(5) span { display: inline-block; min-width: 44px; text-align: center; }
+}
+
+/* Điện thoại, máy gập đang đóng. */
+@media (max-width: 599px) {
+  .grid2, .grid3, .grid4, .gridteacher, .groupgrid { grid-template-columns: 1fr; }
+}
+/* Máy gập mở ra, máy tính bảng cầm dọc: hai cột bằng nhau, nếp gập nằm giữa hai cột. */
+@media (min-width: 600px) and (max-width: 900px), (min-width: 600px) and (max-height: 500px) {
+  .grid3, .grid4, .gridteacher, .groupgrid { grid-template-columns: 1fr 1fr; }
+  .roll tbody { display: grid; grid-template-columns: 1fr 1fr; }
+  .roll tr { min-width: 0; align-content: flex-start; } .roll tr:nth-child(odd) { border-right: 1px solid var(--line); }
+  .side nav section { display: grid; grid-template-columns: 1fr 1fr; grid-gap: 0 12px; } .side nav .term { grid-column: 1 / -1; }
+}

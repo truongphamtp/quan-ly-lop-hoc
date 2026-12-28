@@ -3,7 +3,7 @@ name: Tạo bản cài Windows
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md"]
+    paths-ignore: ["**.md", "src-tauri/android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:

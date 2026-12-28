@@ -66,6 +66,25 @@ function useSaver() {
   return { save, saved, retry: flush, forget, error };
 }
 
+/** Phím Back của Android: đóng hộp thoại, rồi về danh sách lớp, rồi mới thoát ứng dụng. */
+function useBack(home: boolean, goHome: () => void) {
+  const go = useRef(goHome);
+  go.current = goHome;
+  useEffect(() => {
+    if (!home) history.pushState("lop", "");
+  }, [home]);
+  useEffect(() => {
+    const back = () => {
+      if (document.querySelector(".modal")) {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        history.pushState("lop", "");
+      } else go.current();
+    };
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
+}
+
 /** Lớp hiện khi mở ứng dụng: ưu tiên học kỳ chưa lưu trữ. */
 const firstOpen = (all: ClassRoom[]) => all.find((c) => !c.archived)?.id ?? "";
 
@@ -88,6 +107,9 @@ function Shell() {
   /** Học kỳ đang mở phiếu kê, theo khoá của groupByTerm. */
   const [statement, setStatement] = useState<string | null>(null);
   const [showOld, setShowOld] = useState(false);
+  /** Điện thoại hiện hoặc danh sách lớp, hoặc lớp đang mở. Màn hình rộng luôn hiện cả hai. */
+  const [home, setHome] = useState(true);
+  useBack(home, () => setHome(true));
   const saver = useSaver();
   const importRef = useRef<(text: string) => void>(() => {});
   const loaded = classes !== null;
@@ -156,6 +178,7 @@ function Shell() {
   };
   const open = (id: string) => {
     setCurrentId(id);
+    setHome(!id);
     setStatement(null);
     setPast([]);
   };
@@ -227,7 +250,7 @@ function Shell() {
   );
   const report = statement === null ? undefined : [...groups, ...oldGroups].find((g) => g.key === statement);
   const reportButton = (g: (typeof groups)[number]) => (
-    <button className={"report" + (g === report ? " on" : "")} aria-label={`Phiếu kê khối lượng ${termName(g.term)}`} onClick={() => setStatement(g.key)}>Phiếu kê khối lượng</button>
+    <button className={"report" + (g === report ? " on" : "")} aria-label={`Phiếu kê khối lượng ${termName(g.term)}`} onClick={() => { setStatement(g.key); setHome(false); }}>Phiếu kê khối lượng</button>
   );
   const editClass = (id: string, f: (x: ClassRoom) => void) => {
     const now = latest.current.find((x) => x.id === id);
@@ -242,7 +265,7 @@ function Shell() {
 
   return (
     <CloudProvider value={cloud}>
-    <div className="app">
+    <div className={"app" + (home ? " home" : "")}>
       <datalist id="terms">{groupByTerm(classes).filter((g) => g.term).map((g) => <option key={g.key} value={g.term} />)}</datalist>
       <aside className="side">
         <h2>Lớp học</h2>
@@ -285,13 +308,14 @@ function Shell() {
         )}
         {report ? (
           <>
-            <div className="top"><h1 className="toptitle">Phiếu kê khối lượng <span className="dim">{termName(report.term)}</span></h1></div>
+            <div className="top row"><button className="back" onClick={() => history.back()}>‹ Lớp</button><h1 className="toptitle">Phiếu kê khối lượng <span className="dim">{termName(report.term)}</span></h1></div>
             <StatementView key={report.key} termKey={report.key} term={report.term} classes={report.classes} edit={editClass} />
           </>
         ) : c ? (
           <>
             <div className="top">
               <div className="row">
+                <button className="back" onClick={() => history.back()}>‹ Lớp</button>
                 <h1 className="grow">{c.name} {c.code && c.code !== c.name && <span className="dim">{c.code}</span>}</h1>
                 {c.archived && <span className="tag">Học kỳ đã lưu trữ</span>}
                 <button

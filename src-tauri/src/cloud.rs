@@ -29,6 +29,17 @@ fn config() -> Option<Config> {
     }
 }
 
+#[cfg(target_os = "android")]
+fn open_page(app: &AppHandle, url: &str) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().open_url(url, None::<&str>).map_err(|e| format!("Không mở được trình duyệt: {e}"))
+}
+#[cfg(not(target_os = "android"))]
+fn open_page(_app: &AppHandle, url: &str) -> Result<(), String> {
+    browser(url)
+}
+
+#[cfg(not(target_os = "android"))]
 pub fn browser(url: &str) -> Result<(), String> {
     let mut c = if cfg!(target_os = "macos") {
         std::process::Command::new("open")
@@ -88,7 +99,7 @@ pub async fn google_sign_in(app: AppHandle) -> Result<String, String> {
         let c = config().ok_or("Bản cài này chưa có phần đăng nhập Google.")?;
         let cloud = app.state::<Cloud>();
         cloud.cancel.store(false, Ordering::Relaxed);
-        let (s, _) = google::sign_in(&c, None, None, browser, &cloud.cancel)?;
+        let (s, _) = google::sign_in(&c, None, None, |u| open_page(&app, u), &cloud.cancel)?;
         let email = s.email.clone();
         keep(&app, s)?;
         Ok(email)
@@ -104,7 +115,7 @@ pub async fn google_pick(app: AppHandle, ids: Vec<String>) -> Result<Vec<String>
         let cloud = app.state::<Cloud>();
         let email = cloud.session.lock().map_err(|e| e.to_string())?.as_ref().map(|s| s.email.clone()).ok_or(NEED_SIGN_IN)?;
         cloud.cancel.store(false, Ordering::Relaxed);
-        let (s, picked) = google::sign_in(&c, Some(&email), Some(&ids), browser, &cloud.cancel)?;
+        let (s, picked) = google::sign_in(&c, Some(&email), Some(&ids), |u| open_page(&app, u), &cloud.cancel)?;
         if s.email != email {
             return Err(format!("Bạn vừa chọn tài khoản {}, nhưng ứng dụng đang dùng {email}. Hãy chọn lại đúng tài khoản.", s.email));
         }

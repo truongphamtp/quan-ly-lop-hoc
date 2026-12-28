@@ -3,7 +3,7 @@ import * as api from "../api";
 import { buildRows, fillForm, guessTerm, KINDS, readForms, type FormLayouts, type Row, type RowEdit, type Teacher, type TermInfo } from "../core/statement";
 import type { ClassRoom } from "../core/types";
 import { useCloud } from "./cloud";
-import { Field, NumInput, TextInput, useUi } from "./kit";
+import { accept, Field, NumInput, TextInput, useUi } from "./kit";
 
 export function KindSelect({ value, onChange, label = "Loại hình" }: { value: string | undefined; onChange: (v: string) => void; label?: string }) {
   return (
@@ -122,7 +122,7 @@ export function StatementView({ termKey, term, classes, edit }: { termKey: strin
   };
   const filePick = (label: string, f: (x: File) => Promise<void>) => (
     <label className="filebtn">
-      <input type="file" accept=".xlsx" onChange={(e) => { const x = e.target.files?.[0]; if (x) void f(x); e.target.value = ""; }} />
+      <input type="file" accept={accept(".xlsx")} onChange={(e) => { const x = e.target.files?.[0]; if (x) void f(x); e.target.value = ""; }} />
       {label}
     </label>
   );

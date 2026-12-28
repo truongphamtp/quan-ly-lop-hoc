@@ -6,6 +6,8 @@ import type { Teacher, TermInfo } from "./core/statement";
 import type { ClassRoom, Sheet } from "./core/types";
 
 const inApp = "__TAURI_INTERNALS__" in window;
+/** Bản cho điện thoại, máy tính bảng Android. */
+export const android = /Android/.test(navigator.userAgent);
 const useDev = import.meta.env.DEV && !inApp;
 const KEY = "class:";
 

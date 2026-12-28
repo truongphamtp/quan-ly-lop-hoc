@@ -81,7 +81,7 @@ export function GradesView({ c, update, startByGroup }: ViewProps & { startByGro
             <button className={byGroup ? "on" : ""} aria-pressed={byGroup} onClick={() => setByGroup(true)}>Theo nhóm</button>
           </span>
           <input className="grow" disabled={byGroup} type="search" placeholder="Tìm theo tên hoặc mã sinh viên" aria-label="Tìm sinh viên" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <small>Enter: xuống dòng. Dán được cả cột từ Excel.</small>
+          <small className="keys">Enter: xuống dòng. Dán được cả cột từ Excel.</small>
           <button onClick={() => setAdding(true)}>Thêm cột điểm</button>
           <button onClick={exportAll}>Lưu bảng điểm tổng…</button>
         </div>

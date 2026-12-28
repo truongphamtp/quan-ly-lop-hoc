@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { attendance } from "../core/score";
 import type { ClassRoom, Mark } from "../core/types";
 import { fmt, isoToVn, newId, plain, today } from "../core/util";
@@ -73,6 +73,12 @@ export function AttendanceView({ c, update }: ViewProps) {
       d.sessions.find((s) => s.id === session.id)!.taken = true;
     });
 
+  /** Màn hình nhỏ giấu bớt các ô ít dùng để danh sách sinh viên lên trên. */
+  const [more, setMore] = useState(false);
+  // Trên điện thoại các buổi nằm thành một dải ngang, cuộn tới buổi đang chọn.
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => { void strip.current?.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "center" }); }, [session?.id, mode]);
+
   const exportExcel = async () => {
     try {
       const saved = await api.saveSheets([{ name: `Diem_danh_${c.code || c.name}.xlsx`, sheet: attendanceSheet(c) }]);
@@ -107,7 +113,7 @@ export function AttendanceView({ c, update }: ViewProps) {
 
   return (
     <div className="view split">
-      <div className="sessions">
+      <div className="sessions" ref={strip}>
         <div className="kind"><small>Loại hình</small><KindSelect value={c.kind} onChange={(v) => update((d) => void (d.kind = v || undefined))} /></div>
         <button className={mode === "matrix" ? "on" : ""} onClick={() => setMode("matrix")}>Bảng tổng hợp</button>
         {c.sessions.map((s, i) => (
@@ -118,20 +124,21 @@ export function AttendanceView({ c, update }: ViewProps) {
         ))}
         <button className="link" onClick={() => setEditSession("new")}>Thêm buổi học…</button>
       </div>
-      <div className="pane">
+      <div className={"pane" + (more ? " more" : "")}>
         <div className="bar row">
           <input className="grow" type="search" placeholder="Tìm theo tên (không cần dấu) hoặc mã sinh viên" aria-label="Tìm sinh viên" value={query} onChange={(e) => setQuery(e.target.value)} />
           {groupsOf(c).length > 0 && (
-            <select aria-label="Lọc theo nhóm" style={{ width: 130 }} value={team?.id ?? ""} onChange={(e) => setGroup(e.target.value)}>
+            <select className="extra" aria-label="Lọc theo nhóm" style={{ width: 130 }} value={team?.id ?? ""} onChange={(e) => setGroup(e.target.value)}>
               <option value="">Mọi nhóm</option>
               {groupsOf(c).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
           )}
-          <button disabled={!c.sessions.some((s) => s.taken)} title="Bảng vắng, muộn, có phép của cả lớp để gửi sinh viên" onClick={exportExcel}>Xuất Excel…</button>
+          <button className={mode === "session" ? "extra" : ""} disabled={!c.sessions.some((s) => s.taken)} title="Bảng vắng, muộn, có phép của cả lớp để gửi sinh viên" onClick={exportExcel}>Xuất Excel…</button>
           {mode === "session" && (
             <>
-              <label className="row"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /><span>Chỉ người vắng, muộn</span></label>
-              <button onClick={() => setEditSession("edit")}>Sửa buổi</button>
+              <label className="row extra"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /><span>Chỉ người vắng, muộn</span></label>
+              <button className="extra" onClick={() => setEditSession("edit")}>Sửa buổi</button>
+              <button className="small" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "Thu gọn ▴" : "Tuỳ chọn ▾"}</button>
               <button className={session.taken ? "" : "primary"} disabled={session.taken} onClick={() => update((d) => void (d.sessions.find((s) => s.id === session.id)!.taken = true))}>
                 {session.taken ? "Đã điểm danh" : "Xác nhận đã điểm danh"}
               </button>
@@ -144,12 +151,12 @@ export function AttendanceView({ c, update }: ViewProps) {
               <span className="grow">
                 <b>{isoToVn(session.date)}</b> {session.time} · {active.length - count("absent") - count("excused")}/{active.length} có mặt · {count("late")} muộn · {count("absent")} vắng · {count("excused")} có phép
               </span>
-              <span className="dim">Mỗi lần bấm + cộng</span>
-              <NumInput label="Số điểm cộng mỗi lần bấm" value={points} min={0.1} max={100} onChange={(v) => setPoints(v!)} />
-              <input aria-label="Lý do cộng điểm" placeholder="Lý do" style={{ width: 130 }} value={reason} onChange={(e) => setReason(e.target.value)} />
+              <span className="dim extra">Mỗi lần bấm + cộng</span>
+              <span className="extra"><NumInput label="Số điểm cộng mỗi lần bấm" value={points} min={0.1} max={100} onChange={(v) => setPoints(v!)} /></span>
+              <input className="extra" aria-label="Lý do cộng điểm" placeholder="Lý do" style={{ width: 130 }} value={reason} onChange={(e) => setReason(e.target.value)} />
               {team && <button disabled={!present.length} title="Người vắng và có phép không được cộng" onClick={bonusAll}>Cộng cả nhóm</button>}
             </div>
-            <div className="bar row" key={session.id}>
+            <div className="bar row extra" key={session.id}>
               <span className="dim">Địa điểm</span>
               <select aria-label="Địa điểm" value={session.campus ?? ""} onChange={(e) => update((d) => void (d.sessions.find((s) => s.id === session.id)!.campus = e.target.value))}>
                 <option value="">Chọn…</option>
@@ -159,7 +166,7 @@ export function AttendanceView({ c, update }: ViewProps) {
               <TextInput label="Nội dung bài giảng" placeholder="Nội dung bài giảng (cho sổ đầu bài)" className="grow" value={session.content ?? ""} onChange={(v) => update((d) => void (d.sessions.find((s) => s.id === session.id)!.content = v))} />
             </div>
             <div className="scroll">
-              <table>
+              <table className="roll">
                 <thead><tr><th className="n">STT</th><th>Họ tên</th><th>Mã sinh viên</th><th>Buổi này</th><th>Điểm cộng</th><th>Cả kỳ</th></tr></thead>
                 <tbody>
                   {shown.map((s) => {

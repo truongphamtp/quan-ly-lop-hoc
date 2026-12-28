@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../api";
+import { android } from "../api";
 import { Syncer, type Link } from "../core/engine";
 import { describe, show, type Conflict } from "../core/sync";
 import type { ClassRoom } from "../core/types";
@@ -190,7 +191,7 @@ export function CloudDialog({ onClose, onOpen }: { onClose: () => void; onOpen: 
       <div className="stack">
         {waiting && (
           <div className="note row">
-            <span className="grow">Đang chờ bạn làm xong trong trình duyệt…</span>
+            <span className="grow">Đang chờ bạn làm xong trong trình duyệt…{android && " Xong thì quay lại ứng dụng này."}</span>
             <button onClick={() => void api.google.cancel()}>Huỷ</button>
           </div>
         )}

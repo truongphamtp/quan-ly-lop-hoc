@@ -1,5 +1,11 @@
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { android } from "../api";
 import { fmt, parseNum } from "../core/util";
+
+/** Android không nhận ra đuôi .qll và làm mờ file không quen, nên cho chọn mọi file rồi kiểm tra nội dung. */
+export const accept = (types: string) => (android ? undefined : types);
+/** Điện thoại không kéo thả được. */
+const dropText = (t: ReactNode) => (android && typeof t === "string" ? t.replace(/^Kéo (.*?) vào đây, hoặc bấm để chọn/, "Bấm để chọn $1") : t);
 
 export function Modal(p: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
@@ -175,7 +181,7 @@ export function FileDrop(p: { onFiles: (f: File[]) => void; multiple?: boolean; 
     >
       <input
         type="file"
-        accept={p.accept ?? ".xls,.xlsx"}
+        accept={accept(p.accept ?? ".xls,.xlsx")}
         multiple={p.multiple}
         onChange={(e) => {
           const f = Array.from(e.target.files ?? []);
@@ -183,7 +189,7 @@ export function FileDrop(p: { onFiles: (f: File[]) => void; multiple?: boolean; 
           if (f.length) p.onFiles(f);
         }}
       />
-      {p.children}
+      {dropText(p.children)}
     </label>
   );
 }

@@ -73,7 +73,7 @@ export function ExportView({ c, update }: ViewProps) {
         {saved.length > 0 && (
           <div className="note ok row">
             <span className="grow">Đã lưu {saved.length} file .xlsx, sẵn sàng tải lên hệ thống. Các cột vừa xuất đã được khoá điểm.</span>
-            <button onClick={() => api.reveal(saved[0]).catch((e) => ui.toast(api.message(e), true))}>{/Windows/.test(navigator.userAgent) ? "Hiện trong thư mục" : "Hiện trong Finder"}</button>
+            {!api.android && <button onClick={() => api.reveal(saved[0]).catch((e) => ui.toast(api.message(e), true))}>{/Windows/.test(navigator.userAgent) ? "Hiện trong thư mục" : "Hiện trong Finder"}</button>}
           </div>
         )}
         {ready.map((r) => (

@@ -4,7 +4,7 @@ import { buildPages, CAMPUSES, DAY_PARTS, dayPart, defaultHeader, HOURS, hoursOf
 import type { Session } from "../core/types";
 import { isoToVn } from "../core/util";
 import type { ViewProps } from "./App";
-import { Field, TextInput, useUi } from "./kit";
+import { accept, Field, TextInput, useUi } from "./kit";
 
 /** Ô nội dung trong mẫu cao hai dòng, mỗi dòng khoảng 33 ký tự. */
 const CONTENT_FITS = 64;
@@ -163,7 +163,7 @@ export function LogbookView({ c, update }: ViewProps) {
         </div>
         {custom && <button onClick={resetTemplate}>Dùng lại mẫu có sẵn</button>}
         <label className="filebtn">
-          <input type="file" accept=".xlsx" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f).then(() => void 0); e.target.value = ""; }} />
+          <input type="file" accept={accept(".xlsx")} onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f).then(() => void 0); e.target.value = ""; }} />
           Tải mẫu mới…
         </label>
       </div>
