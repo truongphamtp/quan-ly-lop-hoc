@@ -1,3 +1,4 @@
+mod cloud;
 mod store;
 
 use serde::{Deserialize, Serialize};
@@ -148,6 +149,7 @@ fn take_opened(opened: State<Opened>) -> Result<Vec<String>, String> {
 pub fn run() {
     tauri::Builder::default()
         .manage(Opened::default())
+        .manage(cloud::Cloud::default())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             app.manage(Store::new(app.path().app_data_dir()?));
@@ -155,7 +157,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             load_classes, save_class, delete_class, list_backups, read_sheet, save_sheets, save_text, reveal, take_opened,
-            load_template, set_template, load_profile, save_profile, save_logbook
+            load_template, set_template, load_profile, save_profile, save_logbook,
+            cloud::google_status, cloud::google_sign_in, cloud::google_pick, cloud::google_cancel, cloud::google_sign_out,
+            cloud::drive_list, cloud::drive_info, cloud::drive_read, cloud::drive_create, cloud::drive_write,
+            cloud::drive_people, cloud::drive_share, cloud::drive_unshare, cloud::load_links, cloud::save_link
         ])
         .build(tauri::generate_context!())
         .expect("không khởi động được ứng dụng")

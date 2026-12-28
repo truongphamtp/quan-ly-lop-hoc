@@ -152,6 +152,50 @@ impl Store {
         write_atomic(&self.root.join("profile.json"), json.as_bytes()).map_err(err("Không lưu được thông tin giảng viên"))
     }
 
+    /// Thông tin đồng bộ của từng lớp.
+    pub fn links(&self) -> Result<Vec<String>, String> {
+        let dir = self.root.join("sync");
+        if !dir.exists() {
+            return Ok(vec![]);
+        }
+        let files = fs::read_dir(dir).map_err(err("Không đọc được thông tin đồng bộ"))?;
+        Ok(files.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "json")).filter_map(|p| fs::read_to_string(p).ok()).collect())
+    }
+
+    pub fn set_link(&self, id: &str, json: &str) -> Result<(), String> {
+        check_id(id)?;
+        let dir = self.root.join("sync");
+        fs::create_dir_all(&dir).map_err(err("Không lưu được thông tin đồng bộ"))?;
+        write_atomic(&dir.join(format!("{id}.json")), json.as_bytes()).map_err(err("Không lưu được thông tin đồng bộ"))
+    }
+
+    /// Phiên đăng nhập Google. File chỉ tài khoản đang dùng máy đọc được.
+    pub fn google(&self) -> Result<Option<String>, String> {
+        let p = self.root.join("google.json");
+        if !p.exists() {
+            return Ok(None);
+        }
+        fs::read_to_string(p).map(Some).map_err(err("Không đọc được phiên đăng nhập"))
+    }
+
+    pub fn set_google(&self, json: Option<&str>) -> Result<(), String> {
+        let p = self.root.join("google.json");
+        let fail = err("Không lưu được phiên đăng nhập");
+        let Some(json) = json else {
+            return if p.exists() { fs::remove_file(p).map_err(fail) } else { Ok(()) };
+        };
+        fs::create_dir_all(&self.root).map_err(&fail)?;
+        let tmp = self.root.join("google.tmp");
+        let _ = fs::remove_file(&tmp);
+        let mut o = fs::OpenOptions::new();
+        o.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+        let mut f = o.open(&tmp).map_err(&fail)?;
+        f.write_all(json.as_bytes()).and_then(|_| f.sync_all()).map_err(&fail)?;
+        fs::rename(tmp, p).map_err(&fail)
+    }
+
     /// Không xoá hẳn: chuyển sang thư mục "deleted".
     pub fn delete(&self, id: &str) -> Result<(), String> {
         let path = self.file(id)?;
@@ -215,6 +259,27 @@ mod tests {
         assert_eq!(s.profile().unwrap(), "{}");
         s.set_profile("{\"a\":1}").unwrap();
         assert_eq!(s.profile().unwrap(), "{\"a\":1}");
+    }
+
+    #[test]
+    fn phien_google_va_dong_bo() {
+        let s = Store::new(tmp("google"));
+        assert_eq!(s.google().unwrap(), None);
+        s.set_google(Some("{}")).unwrap();
+        s.set_google(Some("{\"a\":1}")).unwrap();
+        assert_eq!(s.google().unwrap().unwrap(), "{\"a\":1}");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(s.root.join("google.json")).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        s.set_google(None).unwrap();
+        s.set_google(None).unwrap();
+        assert_eq!(s.google().unwrap(), None);
+        assert!(s.links().unwrap().is_empty());
+        s.set_link("a", "1").unwrap();
+        assert_eq!(s.links().unwrap(), vec!["1"]);
+        assert!(s.set_link("../a", "1").is_err());
     }
 
     #[test]

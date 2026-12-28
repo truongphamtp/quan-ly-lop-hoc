@@ -32,7 +32,11 @@ jobs:
       - run: npm test
       # Bản cài cũ trong bộ nhớ đệm không được lẫn vào bản mới.
       - run: rm -rf src-tauri/target/universal-apple-darwin/release/bundle
+      # Mã ứng dụng đăng ký với Google. Chưa có thì bản cài vẫn chạy, chỉ ẩn phần đăng nhập.
       - run: npx tauri build --target universal-apple-darwin
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       - run: cargo test --manifest-path src-tauri/Cargo.toml --workspace
       - name: Kiểm tra bản cài
         run: |

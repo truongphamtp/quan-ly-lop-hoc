@@ -14,12 +14,26 @@
 8. **Sao lưu**: lưu lớp ra file `.qll`. Bấm đúp file để mở lại trong ứng dụng.
 9. **Xuất Excel** trong Điểm danh: bảng theo dõi vắng, muộn để gửi sinh viên.
 10. **Sổ đầu bài**: điền vào đúng file mẫu của trường. Hết chỗ thì thêm trang tính giống hệt. Trường đổi mẫu thì tải mẫu mới lên.
+11. **Google Drive** (góc trái dưới): đăng nhập để lưu lớp lên Drive, dùng nhiều máy và mời người dạy chung trong **Quy định & cài đặt → Dạy chung**.
 
 Dữ liệu nằm trong `~/Library/Application Support/vn.quanlylophoc.app`, mỗi lớp một file, có bản sao lưu theo ngày.
 
 ### Lần mở đầu tiên
 
 Bản cài chưa ký bằng tài khoản Apple Developer nên macOS sẽ chặn. Trên macOS 11 đến 14: bấm chuột phải vào ứng dụng, chọn **Mở**. Trên macOS 15 trở lên: mở một lần cho hiện cảnh báo, rồi vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Vẫn mở**.
+
+### Đăng ký ứng dụng với Google (làm một lần)
+
+Phần đăng nhập chỉ hiện khi bản cài có mã ứng dụng của Google.
+
+1. Vào [console.cloud.google.com](https://console.cloud.google.com), tạo dự án mới.
+2. **APIs & Services → Library**: bật **Google Drive API** và **Google Picker API**.
+3. **Google Auth Platform → Branding**: đặt tên ứng dụng và email liên hệ. **Audience**: chọn **External**, rồi bấm **Publish app** (để ở chế độ Testing thì cứ 7 ngày phải đăng nhập lại).
+4. **Data Access**: thêm quyền `.../auth/drive.file`.
+5. **Clients → Create client**: loại **Desktop app**. Chép **Client ID** và **Client secret**.
+6. Trên GitHub, mở kho này, **Settings → Secrets and variables → Actions**, tạo hai secret `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET`, rồi chạy lại **Actions → Tạo bản cài macOS → Run workflow**.
+
+Cách đồng bộ: mỗi lớp là một file JSON trong thư mục “Quản lý lớp học” trên Drive. Từng ô dữ liệu mang dấu máy và số thứ tự (`src/core/sync.ts`), nên hai người sửa cùng lúc vẫn gộp được. Phiên đăng nhập nằm trong `google.json` trong thư mục dữ liệu, chỉ tài khoản đang dùng máy đọc được.
 
 ## Phát triển
 

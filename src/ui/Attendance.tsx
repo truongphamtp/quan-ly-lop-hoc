@@ -60,7 +60,7 @@ export function AttendanceView({ c, update }: ViewProps) {
       const all = (d.marks[session.id] ??= {});
       if (m) all[sid] = m;
       else delete all[sid];
-      d.sessions[index].taken = true;
+      d.sessions.find((s) => s.id === session.id)!.taken = true;
     });
 
   const exportExcel = async () => {
@@ -115,7 +115,7 @@ export function AttendanceView({ c, update }: ViewProps) {
             <>
               <label className="row"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /><span>Chỉ người vắng, muộn</span></label>
               <button onClick={() => setEditSession("edit")}>Sửa buổi</button>
-              <button className={session.taken ? "" : "primary"} disabled={session.taken} onClick={() => update((d) => void (d.sessions[index].taken = true))}>
+              <button className={session.taken ? "" : "primary"} disabled={session.taken} onClick={() => update((d) => void (d.sessions.find((s) => s.id === session.id)!.taken = true))}>
                 {session.taken ? "Đã điểm danh" : "Xác nhận đã điểm danh"}
               </button>
             </>
@@ -133,7 +133,7 @@ export function AttendanceView({ c, update }: ViewProps) {
             </div>
             <div className="bar row" key={session.id}>
               <span className="dim">Địa điểm</span>
-              <select aria-label="Địa điểm" value={session.campus ?? ""} onChange={(e) => update((d) => void (d.sessions[index].campus = e.target.value))}>
+              <select aria-label="Địa điểm" value={session.campus ?? ""} onChange={(e) => update((d) => void (d.sessions.find((s) => s.id === session.id)!.campus = e.target.value))}>
                 <option value="">Chọn…</option>
                 {CAMPUSES.map((x) => <option key={x}>{x}</option>)}
               </select>

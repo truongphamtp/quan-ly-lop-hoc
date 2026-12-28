@@ -5,6 +5,7 @@ import { fromQll, groupByTerm, readClass } from "../core/classroom";
 import type { ClassRoom } from "../core/types";
 import { newId } from "../core/util";
 import { AttendanceView } from "./Attendance";
+import { CloudButton, CloudDialog, CloudProvider, ConflictBar, useCloudState } from "./cloud";
 import { ExportView } from "./Export";
 import { GradesView } from "./Grades";
 import { FileDrop, Modal, UiProvider, useUi } from "./kit";
@@ -32,30 +33,34 @@ type Tab = (typeof TABS)[number][0];
 /** Lưu ngay mỗi thay đổi; trong lúc đang ghi thì chỉ giữ lại bản mới nhất của từng lớp. */
 function useSaver() {
   const pending = useRef(new Map<string, ClassRoom>());
-  const busy = useRef(false);
+  const busy = useRef<Promise<void> | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const flush = useCallback(async () => {
-    if (busy.current) return;
-    busy.current = true;
-    try {
+  /** Xong khi mọi thay đổi đã nằm trên máy; ném lỗi nếu không lưu được. */
+  const saved = useCallback(async (): Promise<void> => {
+    const write = async () => {
       while (pending.current.size) {
         const [id, c] = [...pending.current][0];
         await api.saveClass(c);
         if (pending.current.get(id) === c) pending.current.delete(id);
       }
-      setError(null);
-    } catch (e) {
-      setError(api.message(e));
-    } finally {
-      busy.current = false;
+    };
+    while (pending.current.size || busy.current) {
+      busy.current ??= write()
+        .then(() => setError(null), (e) => {
+          setError(api.message(e));
+          throw e;
+        })
+        .finally(() => void (busy.current = null));
+      await busy.current;
     }
   }, []);
+  const flush = useCallback(() => void saved().catch(() => {}), [saved]);
   const save = useCallback((c: ClassRoom) => {
     pending.current.set(c.id, c);
-    void flush();
+    flush();
   }, [flush]);
   const forget = useCallback((id: string) => void pending.current.delete(id), []);
-  return { save, retry: flush, forget, error };
+  return { save, saved, retry: flush, forget, error };
 }
 
 /** Lớp hiện khi mở ứng dụng: ưu tiên học kỳ chưa lưu trữ. */
@@ -63,16 +68,39 @@ const firstOpen = (all: ClassRoom[]) => all.find((c) => !c.archived)?.id ?? "";
 
 function Shell() {
   const ui = useUi();
-  const [classes, setClasses] = useState<ClassRoom[] | null>(null);
+  const [classes, setState] = useState<ClassRoom[] | null>(null);
+  // Bản mới nhất, dùng khi đồng bộ chạy giữa hai lần vẽ giao diện.
+  const latest = useRef<ClassRoom[]>([]);
+  const setClasses = useCallback((next: ClassRoom[]) => {
+    latest.current = next;
+    setState(next);
+  }, []);
   const [loadError, setLoadError] = useState("");
   const [currentId, setCurrentId] = useState("");
   const [tab, setTab] = useState<Tab>("attendance");
-  const [dialog, setDialog] = useState<"new" | "import" | null>(null);
+  const [dialog, setDialog] = useState<"new" | "import" | "cloud" | null>(null);
   const [past, setPast] = useState<ClassRoom[]>([]);
   const [showOld, setShowOld] = useState(false);
   const saver = useSaver();
   const importRef = useRef<(text: string) => void>(() => {});
   const loaded = classes !== null;
+  const cloud = useCloudState(
+    loaded,
+    {
+      classes: () => latest.current,
+      saved: saver.saved,
+      apply: (next) => {
+        const known = latest.current.some((x) => x.id === next.id);
+        setClasses(known ? latest.current.map((x) => (x.id === next.id ? next : x)) : [next, ...latest.current]);
+        // Lùi về bản cũ sẽ xoá mất phần vừa nhận từ người kia, nên không cho hoàn tác qua mốc này.
+        if (next.id === currentId) setPast([]);
+        if (!currentId && !next.archived) setCurrentId(next.id);
+        saver.save(next);
+        return saver.saved();
+      },
+    },
+    classes,
+  );
 
   // Mở file .qll bằng cách bấm đúp trong Finder.
   useEffect(() => {
@@ -108,14 +136,15 @@ function Shell() {
   const c = classes.find((x) => x.id === currentId);
 
   const put = (next: ClassRoom) => {
-    setClasses((all) => all!.map((x) => (x.id === next.id ? next : x)));
+    setClasses(latest.current.map((x) => (x.id === next.id ? next : x)));
     saver.save(next);
   };
   const update: Update = (recipe) => {
     if (!c) return;
-    const next = produce(c, (d) => void recipe(d));
-    if (next === c) return;
-    setPast((p) => [...p.slice(-49), c]);
+    const now = latest.current.find((x) => x.id === c.id) ?? c;
+    const next = produce(now, (d) => void recipe(d));
+    if (next === now) return;
+    setPast((p) => [...p.slice(-49), now]);
     put(next);
   };
   const open = (id: string) => {
@@ -133,16 +162,18 @@ function Shell() {
     if (!c) return;
     const ok = await ui.ask({
       title: "Xoá lớp?",
-      text: `Lớp “${c.name}” cùng điểm danh và điểm sẽ biến mất khỏi ứng dụng.`,
+      text: `Lớp “${c.name}” cùng điểm danh và điểm sẽ biến mất khỏi ứng dụng trên máy này.${cloud.email ? " File của lớp trên Google Drive không bị xoá." : ""}`,
       ok: "Xoá lớp",
       danger: true,
     });
     if (!ok) return;
     try {
+      await saver.saved();
       await api.deleteClass(c.id);
       saver.forget(c.id);
-      const rest = classes.filter((x) => x.id !== c.id);
+      const rest = latest.current.filter((x) => x.id !== c.id);
       setClasses(rest);
+      if (cloud.email) await cloud.syncer?.hide(c.id, c.name, cloud.email);
       open(firstOpen(rest));
     } catch (e) {
       ui.toast(api.message(e), true);
@@ -189,6 +220,7 @@ function Shell() {
   const termName = (t: string) => t || "Chưa đặt học kỳ";
 
   return (
+    <CloudProvider value={cloud}>
     <div className="app">
       <datalist id="terms">{groupByTerm(classes).filter((g) => g.term).map((g) => <option key={g.key} value={g.term} />)}</datalist>
       <aside className="side">
@@ -218,6 +250,7 @@ function Shell() {
         </nav>
         <button className="primary" onClick={() => setDialog("new")}>Tạo lớp mới</button>
         <button onClick={() => setDialog("import")}>Mở bản sao lưu…</button>
+        <CloudButton onClick={() => setDialog("cloud")} />
       </aside>
       <main className="main">
         {loadError && <div className="note bad">{loadError}</div>}
@@ -249,6 +282,7 @@ function Shell() {
                 ))}
               </div>
             </div>
+            <ConflictBar key={`trung-${c.id}`} c={c} />
             {tab === "attendance" && <AttendanceView key={c.id} c={c} update={update} />}
             {tab === "grades" && <GradesView key={c.id} c={c} update={update} />}
             {tab === "students" && <StudentsView key={c.id} c={c} update={update} />}
@@ -270,7 +304,9 @@ function Shell() {
           <FileDrop accept=".qll,.json" onFiles={async ([f]) => importBackup(await f.text())}>Kéo file sao lưu (.qll) vào đây, hoặc bấm để chọn</FileDrop>
         </Modal>
       )}
+      {dialog === "cloud" && <CloudDialog onClose={() => setDialog(null)} onOpen={open} />}
     </div>
+    </CloudProvider>
   );
 }
 

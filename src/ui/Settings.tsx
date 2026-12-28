@@ -4,12 +4,15 @@ import { cleanTargets, readClass, toQll } from "../core/classroom";
 import type { ClassRoom, Rules } from "../core/types";
 import { fmt, isoToVn, today } from "../core/util";
 import type { ViewProps } from "./App";
+import { ShareCard, useCloud } from "./cloud";
 import { ColumnsEditor } from "./ColumnsEditor";
 import { Field, NumInput, useUi } from "./kit";
 
 export function SettingsView({ c, update, onDelete }: ViewProps & { onDelete: () => void }) {
   const ui = useUi();
   const r = c.rules;
+  const link = useCloud().syncer?.links.get(c.id);
+  const guest = !!link?.fileId && !link.owned;
   const rule = <K extends keyof Rules>(k: K, v: Rules[K]) => update((d) => void (d.rules[k] = v));
   const num = (k: "base" | "absent" | "excused" | "latePerAbsence" | "warnAt" | "freeAbsences", label: string, hint?: string, max = 100) => (
     <Field label={label} hint={hint}><NumInput label={label} value={r[k]} min={0} max={max} onChange={(v) => rule(k, v!)} /></Field>
@@ -21,6 +24,8 @@ export function SettingsView({ c, update, onDelete }: ViewProps & { onDelete: ()
   return (
     <div className="view">
       <div className="settings">
+        <ShareCard c={c} />
+        <fieldset disabled={guest}>
         <div className="card">
           <ColumnsEditor
             columns={c.columns}
@@ -93,6 +98,7 @@ export function SettingsView({ c, update, onDelete }: ViewProps & { onDelete: ()
             </Field>
           </div>
         </div>
+        </fieldset>
         <Backups c={c} update={update} />
         <button onClick={onDelete}>Xoá lớp này…</button>
       </div>
@@ -135,7 +141,7 @@ function Backups({ c, update }: ViewProps) {
             value=""
             onChange={async (e) => {
               const b = list.find((x) => x.day === Number(e.target.value));
-              if (b && (await ui.ask({ title: "Khôi phục bản sao lưu?", text: `Toàn bộ dữ liệu lớp quay về đầu ngày ${label(b.day)}. Có thể bấm “Hoàn tác” để trở lại hiện tại.`, ok: "Khôi phục" })))
+              if (b && (await ui.ask({ title: "Khôi phục bản sao lưu?", text: `Toàn bộ dữ liệu lớp, kể cả phần người dạy cùng đã nhập, quay về đầu ngày ${label(b.day)}. Có thể bấm “Hoàn tác” để trở lại hiện tại.`, ok: "Khôi phục" })))
                 update((d) => void Object.assign(d, b.data));
             }}
           >

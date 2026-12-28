@@ -163,10 +163,17 @@ export function applyRoster(c: ClassRoom, r: Roster, o: ApplyOptions) {
   if (o.syncSessions) {
     const gone = new Set(d.goneSessions.map((s) => s.id));
     c.sessions = c.sessions.filter((s) => !gone.has(s.id));
-    c.sessions.push(...d.newSessions.map((s) => makeSession(s.date, s.time)));
+    c.sessions.push(...d.newSessions.map((s) => scheduledSession(s, c.sessions)));
     sortSessions(c);
   }
 }
+
+/** Buổi lấy từ lịch có mã cố định theo ngày giờ: hai người cùng cập nhật một file thì không sinh ra hai buổi giống nhau. */
+export const scheduledSession = (s: { date: string; time: string }, used: Session[]): Session => {
+  const id = `s-${sKey(s).replace(/[^0-9]+/g, "-")}`;
+  const x = makeSession(s.date, s.time);
+  return used.some((u) => u.id === id) ? x : { ...x, id };
+};
 
 export const makeSession = (date: string, time = ""): Session => ({
   id: newId(),

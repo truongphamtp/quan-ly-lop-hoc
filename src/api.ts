@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { DriveFile, Link } from "./core/engine";
 import type { PageCells } from "./core/logbook";
 import type { ClassRoom, Sheet } from "./core/types";
 
@@ -86,3 +87,29 @@ export function onOpenedFiles(cb: (texts: string[]) => void, fail: (e: unknown) 
 }
 
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export interface Person {
+  id: string;
+  email: string;
+  owner: boolean;
+}
+/** Google Drive. Khi chạy thử trong trình duyệt thì không có phần này. */
+export const google = {
+  status: async (): Promise<{ available: boolean; email: string | null }> => (useDev ? { available: false, email: null } : invoke("google_status")),
+  signIn: () => invoke<string>("google_sign_in"),
+  pick: (ids: string[]) => invoke<string[]>("google_pick", { ids }),
+  cancel: () => invoke<void>("google_cancel"),
+  signOut: () => invoke<void>("google_sign_out"),
+  list: () => invoke<DriveFile[]>("drive_list"),
+  info: (id: string) => invoke<DriveFile>("drive_info", { id }),
+  read: (id: string) => invoke<string>("drive_read", { id }),
+  create: (name: string, classId: string, data: string) => invoke<DriveFile>("drive_create", { name, classId, data }),
+  write: (id: string, data: string) => invoke<DriveFile>("drive_write", { id, data }),
+  people: (id: string) => invoke<Person[]>("drive_people", { id }),
+  share: (id: string, email: string, message: string) => invoke<void>("drive_share", { id, email, message }),
+  unshare: (id: string, person: string) => invoke<void>("drive_unshare", { id, person }),
+  links: async (): Promise<string[]> => (useDev ? [] : invoke("load_links")),
+  saveLink: async (l: Link): Promise<void> => {
+    if (!useDev) await invoke("save_link", { id: l.classId, json: JSON.stringify(l) });
+  },
+};
