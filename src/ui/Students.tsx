@@ -94,7 +94,7 @@ function SyncDialog({ c, update, onClose }: ViewProps & { onClose: () => void })
   const [roster, setRoster] = useState<Roster | null>(null);
   const [error, setError] = useState("");
   const [removeMissing, setRemoveMissing] = useState(true);
-  const [syncSessions, setSyncSessions] = useState(true);
+  const [removeSessions, setRemoveSessions] = useState(true);
   const [joined, setJoined] = useState(today());
   const load = async (f: File) => {
     try {
@@ -108,23 +108,23 @@ function SyncDialog({ c, update, onClose }: ViewProps & { onClose: () => void })
   const d = roster && diffRoster(c, roster);
   const names = (l: { id: string; last: string; first: string }[]) => <ul className="plainlist">{l.map((s) => <li key={s.id}>{s.last} {s.first} <span className="dim id">{s.id}</span></li>)}</ul>;
   const dates = (l: { date: string; time: string }[]) => l.map((s) => isoToVn(s.date)).join(", ");
-  const sessionsChanged = !!d && d.newSessions.length + d.goneSessions.length > 0;
+  const sessionsChanged = !!d && d.newSessions.length + d.goneSessions.length + d.retimed.length > 0;
   const nothing = d && !d.added.length && !d.removed.length && !d.restored.length && !d.changed.length && !sessionsChanged;
   const wrong = !!d && (d.overlap < 0.5 || (!!roster!.code && !!c.code && plain(roster!.code) !== plain(c.code)));
   return (
     <Modal
       wide
-      title="Cập nhật danh sách từ file"
+      title="Cập nhật sinh viên và lịch học từ file"
       onClose={onClose}
       footer={
         d && (
           <>
             <button onClick={onClose}>{nothing ? "Đóng" : "Huỷ"}</button>
             {!nothing && <button className="primary" onClick={() => {
-              update((x) => applyRoster(x, roster!, { removeMissing, syncSessions, joined }));
-              ui.toast("Đã cập nhật danh sách.");
+              update((x) => applyRoster(x, roster!, { removeMissing, removeSessions, joined }));
+              ui.toast(`Đã cập nhật danh sách${d.newSessions.length ? ` và thêm ${d.newSessions.length} buổi vào lịch điểm danh` : ""}.`);
               onClose();
-            }}>Cập nhật danh sách</button>}
+            }}>Cập nhật</button>}
           </>
         )
       }
@@ -134,7 +134,7 @@ function SyncDialog({ c, update, onClose }: ViewProps & { onClose: () => void })
         {error && <div className="note bad">{error}</div>}
         {roster?.problems.map((p) => <div className="note" key={p}>{p}</div>)}
         {wrong && <div className="note bad">File này có vẻ của lớp khác{roster!.code && ` (${roster!.code})`}: {Math.round(d!.overlap * 100)}% sinh viên đang học có trong file. Hãy kiểm tra lại trước khi cập nhật.</div>}
-        {nothing && <div className="note ok">Danh sách không có gì thay đổi.</div>}
+        {nothing && <div className="note ok">Sinh viên và lịch học không có gì thay đổi.</div>}
         {d && d.removed.length > 0 && (
           <div className="card stack">
             <h3>{d.removed.length} người không còn trong file</h3>
@@ -158,11 +158,11 @@ function SyncDialog({ c, update, onClose }: ViewProps & { onClose: () => void })
         )}
         {d && (sessionsChanged || d.keptSessions.length > 0) && (
           <div className="card stack">
-            <h3>Lịch học thay đổi</h3>
-            {d.newSessions.length > 0 && <p>Thêm: {dates(d.newSessions)}</p>}
-            {d.goneSessions.length > 0 && <p>Xoá (chưa có dữ liệu): {dates(d.goneSessions)}</p>}
+            <h3>Lịch điểm danh</h3>
+            {d.newSessions.length > 0 && <p>Thêm {d.newSessions.length} buổi mới: {dates(d.newSessions)}</p>}
+            {d.retimed.length > 0 && <p>Đổi giờ, giữ nguyên dữ liệu đã nhập: {d.retimed.map((x) => `${isoToVn(x.session.date)} (${x.session.time || "chưa có giờ"} → ${x.time})`).join(", ")}</p>}
             {d.keptSessions.length > 0 && <p className="dim">Không có trong file nhưng đã có dữ liệu, được giữ lại: {dates(d.keptSessions)}</p>}
-            {sessionsChanged && <label className="row"><input type="checkbox" checked={syncSessions} onChange={(e) => setSyncSessions(e.target.checked)} /><span>Cập nhật lịch học theo file</span></label>}
+            {d.goneSessions.length > 0 && <label className="row"><input type="checkbox" checked={removeSessions} onChange={(e) => setRemoveSessions(e.target.checked)} /><span>Xoá {d.goneSessions.length} buổi không còn trong file và chưa có dữ liệu: {dates(d.goneSessions)}</span></label>}
           </div>
         )}
       </div>

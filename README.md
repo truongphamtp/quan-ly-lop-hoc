@@ -8,7 +8,7 @@
 2. **Quy định & cài đặt**: mức trừ khi vắng, muộn, số lần nghỉ được miễn cho mỗi sinh viên, thứ tự và tỷ lệ các cột nhận điểm cộng.
 3. **Điểm danh**: chỉ bấm vào người vắng, muộn, có phép. Nút `+` để cộng điểm.
 4. **Bảng điểm**: gõ hoặc dán điểm từ Excel. Bấm vào tên để xem cách tính.
-5. **Sinh viên → Cập nhật từ file**: khi có người huỷ hoặc thêm vào lớp.
+5. **Sinh viên → Cập nhật từ file**: khi có người huỷ hoặc thêm vào lớp, hoặc lịch có buổi bổ sung. Buổi mới tự vào lịch điểm danh, buổi đổi giờ trong ngày được giữ nguyên dữ liệu.
 6. **Xuất điểm**: kéo file `CLASS_….xls` vào, xem cảnh báo, xuất `.xlsx`. Cột đã xuất được khoá điểm.
 7. **Học kỳ**: lớp được gom theo học kỳ ở cột bên trái. Bấm **Lưu trữ** khi hết kỳ, dữ liệu vẫn giữ nguyên.
 8. **Sao lưu**: lưu lớp ra file `.qll`. Bấm đúp file để mở lại trong ứng dụng.

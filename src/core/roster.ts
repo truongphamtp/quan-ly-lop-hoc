@@ -95,6 +95,8 @@ export interface RosterDiff {
   restored: Student[];
   changed: { before: Student; after: RosterRow }[];
   newSessions: { date: string; time: string }[];
+  /** Buổi cùng ngày nhưng khác giờ: đổi giờ của buổi đang có, giữ nguyên dữ liệu. */
+  retimed: { session: Session; time: string }[];
   /** Buổi không còn trong file và chưa có dữ liệu nào, xoá được an toàn. */
   goneSessions: Session[];
   /** Buổi không còn trong file nhưng đã có dữ liệu, luôn được giữ. */
@@ -111,7 +113,18 @@ export function diffRoster(c: ClassRoom, r: Roster): RosterDiff {
   const have = new Set(c.sessions.map(sKey));
   const want = new Set(r.sessions.map(sKey));
   // File không có cột buổi học nào thì không coi là lịch đã bị xoá.
-  const gone = r.sessions.length ? c.sessions.filter((s) => !want.has(sKey(s))) : [];
+  let gone = r.sessions.length ? c.sessions.filter((s) => !want.has(sKey(s))) : [];
+  // Buổi thêm tay thiếu giờ, hoặc trường đổi giờ trong ngày: vẫn là buổi đó, không tạo buổi thứ hai.
+  const retimed: RosterDiff["retimed"] = [];
+  const fresh = r.sessions.filter((s, i) => !have.has(sKey(s)) && r.sessions.findIndex((x) => sKey(x) === sKey(s)) === i);
+  const newSessions = fresh.filter((s) => {
+    const session = gone.find((x) => x.date === s.date);
+    if (!session) return true;
+    gone = gone.filter((x) => x !== session);
+    // File không ghi giờ thì giữ giờ đang có.
+    if (s.time) retimed.push({ session, time: s.time });
+    return false;
+  });
   const hasData = (s: Session) =>
     s.taken || !!(s.campus || s.room || s.content || s.note || s.hours) || Object.keys(c.marks[s.id] ?? {}).length > 0 || c.bonuses.some((b) => b.sessionId === s.id);
   return {
@@ -124,7 +137,8 @@ export function diffRoster(c: ClassRoom, r: Roster): RosterDiff {
         ? [{ before, after }]
         : [];
     }),
-    newSessions: r.sessions.filter((s) => !have.has(sKey(s))),
+    newSessions,
+    retimed,
     goneSessions: gone.filter((s) => !hasData(s)),
     keptSessions: gone.filter(hasData),
     overlap: active.length ? 1 - removed.length / active.length : 1,
@@ -139,7 +153,8 @@ export function setStatus(s: Student, status: Student["status"]) {
 
 export interface ApplyOptions {
   removeMissing: boolean;
-  syncSessions: boolean;
+  /** Xoá các buổi không còn trong file và chưa có dữ liệu. Buổi mới và giờ mới luôn được cập nhật. */
+  removeSessions: boolean;
   joined: string;
 }
 
@@ -160,12 +175,13 @@ export function applyRoster(c: ClassRoom, r: Roster, o: ApplyOptions) {
   const order = new Map(r.students.map((s, i) => [s.id, i]));
   c.students.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity) || 0);
 
-  if (o.syncSessions) {
+  if (o.removeSessions) {
     const gone = new Set(d.goneSessions.map((s) => s.id));
     c.sessions = c.sessions.filter((s) => !gone.has(s.id));
-    c.sessions.push(...d.newSessions.map((s) => scheduledSession(s, c.sessions)));
-    sortSessions(c);
   }
+  for (const { session, time } of d.retimed) c.sessions.find((s) => s.id === session.id)!.time = time;
+  c.sessions.push(...d.newSessions.map((s) => scheduledSession(s, c.sessions)));
+  sortSessions(c);
 }
 
 /** Buổi lấy từ lịch có mã cố định theo ngày giờ: hai người cùng cập nhật một file thì không sinh ra hai buổi giống nhau. */

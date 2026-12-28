@@ -62,11 +62,11 @@ describe("danh sách lớp", () => {
   it("cập nhật: thêm, huỷ, khôi phục mà không mất dữ liệu", () => {
     const c0 = make();
     mark(c0, "102", [null, "absent"]);
-    const c1 = produce(c0, (c) => applyRoster(c, roster(["104", "101", "103"]), { removeMissing: true, syncSessions: true, joined: "2027-01-08" }));
+    const c1 = produce(c0, (c) => applyRoster(c, roster(["104", "101", "103"]), { removeMissing: true, removeSessions: true, joined: "2027-01-08" }));
     expect(c1.students.map((s) => [s.id, s.status])).toEqual([["104", "active"], ["101", "active"], ["103", "active"], ["102", "withdrawn"]]);
     expect(c1.students[0].joined).toBe("2027-01-08");
     expect(diffRoster(c1, roster(["102"])).restored.map((s) => s.id)).toEqual(["102"]);
-    const c2 = produce(c1, (c) => applyRoster(c, roster(["101", "102", "103", "104"]), { removeMissing: true, syncSessions: true, joined: "" }));
+    const c2 = produce(c1, (c) => applyRoster(c, roster(["101", "102", "103", "104"]), { removeMissing: true, removeSessions: true, joined: "" }));
     expect(c2.students.every((s) => s.status === "active")).toBe(true);
     expect(attendance(c2, c2.students[1]).absent).toBe(1);
   });
@@ -76,13 +76,26 @@ describe("danh sách lớp", () => {
     const next = roster(["101", "102", "103"], ["31/12/2026", "20/02/2027"]);
     const d = diffRoster(c0, next);
     expect([d.newSessions.length, d.goneSessions.length, d.keptSessions.length]).toEqual([1, 2, 1]);
-    const c1 = produce(c0, (c) => applyRoster(c, next, { removeMissing: true, syncSessions: true, joined: "" }));
+    const c1 = produce(c0, (c) => applyRoster(c, next, { removeMissing: true, removeSessions: true, joined: "" }));
     expect(c1.sessions.map((s) => s.date)).toEqual(["2026-12-31", "2027-01-07", "2027-02-20"]);
     expect(diffRoster(c0, roster(["101", "102", "103"], [])).goneSessions).toEqual([]);
   });
 });
 
 describe("chuyên cần", () => {
+  it("cập nhật lịch: thêm buổi bổ sung, buổi cùng ngày khác giờ chỉ đổi giờ và giữ dữ liệu", () => {
+    const at = (date: string, time: string) => ({ date, time });
+    const c0 = createClass({ name: "L", code: "", term: "", columns: [], rules: defaultRules(), roster: { ...roster(["101"], []), sessions: [at("2027-01-04", "13:00-15:00"), at("2027-01-11", "13:00-15:00"), at("2027-01-25", "13:00-15:00")] } });
+    c0.sessions.push({ id: "tay", date: "2027-01-16", time: "", taken: true });
+    c0.marks.tay = { "101": "absent" };
+    const file = { ...roster(["101"], []), sessions: [at("2027-01-04", "13:00-15:00"), at("2027-01-04", "15:15-17:15"), at("2027-01-11", "07:00-09:00"), at("2027-01-16", "09:15-11:15"), at("2027-01-18", "13:00-15:00"), at("2027-01-18", "13:00-15:00")] };
+    const c1 = produce(c0, (c) => applyRoster(c, file, { removeMissing: true, removeSessions: false, joined: "" }));
+    expect(c1.sessions.map((s) => `${s.date} ${s.time}`)).toEqual(["2027-01-04 13:00-15:00", "2027-01-04 15:15-17:15", "2027-01-11 07:00-09:00", "2027-01-16 09:15-11:15", "2027-01-18 13:00-15:00", "2027-01-25 13:00-15:00"]);
+    expect([c1.sessions[2].id, c1.sessions[3].id, c1.marks.tay]).toEqual([c0.sessions[1].id, "tay", { "101": "absent" }]);
+    const again = diffRoster(c1, file);
+    expect([again.newSessions, again.retimed, again.goneSessions.length]).toEqual([[], [], 1]);
+  });
+
   it("miễn lần nghỉ đầu, vắng thêm 1, muộn 3 → 8", () => {
     const c = make();
     c.sessions.push(...c.sessions.map((s, i) => ({ ...s, id: `x${i}` })));
