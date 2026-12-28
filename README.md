@@ -29,7 +29,7 @@ Phần đăng nhập chỉ hiện khi bản cài có mã ứng dụng của Goog
 
 1. Vào [console.cloud.google.com](https://console.cloud.google.com), tạo dự án mới.
 2. **APIs & Services → Library**: bật **Google Drive API** và **Google Picker API**.
-3. **Google Auth Platform → Branding**: đặt tên ứng dụng và email liên hệ. **Audience**: chọn **External**, rồi bấm **Publish app** (để ở chế độ Testing thì cứ 7 ngày phải đăng nhập lại).
+3. **Google Auth Platform → Branding**: đặt tên ứng dụng, email liên hệ, trang chủ, chính sách riêng tư và tên miền (trang web nằm ở kho `quan-ly-lop-hoc-web`; thiếu thì nút Publish app bị mờ). **Audience**: chọn **External**, rồi bấm **Publish app** (để ở chế độ Testing thì cứ 7 ngày phải đăng nhập lại).
 4. **Data Access**: thêm quyền `.../auth/drive.file`.
 5. **Clients → Create client**: loại **Desktop app**. Chép **Client ID** và **Client secret**.
 6. Trên GitHub, mở kho này, **Settings → Secrets and variables → Actions**, tạo hai secret `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET`, rồi chạy lại **Actions → Tạo bản cài macOS → Run workflow**.
