@@ -110,6 +110,13 @@ function Shell() {
   /** Điện thoại hiện hoặc danh sách lớp, hoặc lớp đang mở. Màn hình rộng luôn hiện cả hai. */
   const [home, setHome] = useState(true);
   useBack(home, () => setHome(true));
+  // Xoay hoặc gập máy từ màn hình rộng: giữ lớp đang mở thay vì nhảy về danh sách. Cùng điều kiện với style.css.
+  useEffect(() => {
+    const small = window.matchMedia("(max-width: 900px), (max-height: 500px)");
+    const change = () => small.matches && setHome(false);
+    small.addEventListener("change", change);
+    return () => small.removeEventListener("change", change);
+  }, []);
   const saver = useSaver();
   const importRef = useRef<(text: string) => void>(() => {});
   const loaded = classes !== null;
