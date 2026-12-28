@@ -1,0 +1,59 @@
+name: Tạo bản cài Windows
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    env:
+      # Gói kèm thư viện C để máy người dùng không phải cài Visual C++ Redistributable.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+        shell: bash
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: rust-win-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: rust-win-
+      - run: npm ci
+      - run: npm test
+      - run: npx tauri build --bundles nsis
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      - name: Đóng gói MSIX
+        shell: pwsh
+        run: |
+          $v = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          New-Item -ItemType Directory out | Out-Null
+          ./src-tauri/windows/msix.ps1 -Exe src-tauri/target/release/quan-ly-lop-hoc.exe -Out "$PWD/out/QuanLyLopHoc-$v-store.msix"
+          Copy-Item (Get-ChildItem src-tauri/target/release/bundle/nsis/*$v*.exe) "out/CaiDat-QuanLyLopHoc-$v.exe"
+      - name: Cài thử
+        shell: pwsh
+        run: ./src-tauri/windows/thu.ps1 -Msix (Get-Item out/*.msix).FullName -Shots "$PWD/anh"
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --workspace
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: anh-chup-may-windows
+          path: anh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quan-ly-lop-hoc-windows
+          path: out
+          if-no-files-found: error

@@ -9,7 +9,7 @@ use store::{Form, Store};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
-/// File .qll người dùng mở từ Finder, chờ giao diện đến lấy.
+/// File .qll người dùng mở từ Finder hoặc File Explorer, chờ giao diện đến lấy.
 #[derive(Default)]
 struct Opened(Mutex<Vec<PathBuf>>);
 
@@ -140,7 +140,7 @@ async fn save_form(app: AppHandle, form: Form, name: String, sheets: Vec<Filled>
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
-/// Mở Finder và chọn sẵn file vừa lưu.
+/// Mở Finder hoặc File Explorer và chọn sẵn file vừa lưu.
 #[tauri::command]
 fn reveal(path: String) -> Result<(), String> {
     let path = PathBuf::from(path);
@@ -153,7 +153,46 @@ fn reveal(path: String) -> Result<(), String> {
         .arg(&path)
         .spawn()
         .map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("explorer")
+            .raw_arg(format!("/select,\"{}\"", path.display()))
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
     Ok(())
+}
+
+/// Giao các file .qll cho giao diện.
+#[cfg(any(windows, target_os = "macos"))]
+fn open_files(app: &AppHandle, paths: impl Iterator<Item = PathBuf>) {
+    use tauri::Emitter;
+    if let Ok(mut list) = app.state::<Opened>().0.lock() {
+        list.extend(paths);
+    }
+    let _ = app.emit("opened-files", ());
+}
+
+/// Windows đưa file được bấm đúp vào dòng lệnh. Tham số đầu là chính ứng dụng.
+#[cfg(windows)]
+fn qll_args(args: impl Iterator<Item = String>) -> impl Iterator<Item = PathBuf> {
+    args.skip(1).map(PathBuf::from).filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("qll")))
+}
+
+/// Windows 10 cũ có thể thiếu WebView2. Không có nó thì cửa sổ không hiện, nên phải nói rõ lý do.
+#[cfg(windows)]
+fn need_webview() -> bool {
+    if tauri::webview_version().is_ok() {
+        return false;
+    }
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONWARNING};
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let text = wide("Máy này thiếu Microsoft Edge WebView2 nên chưa mở được ứng dụng. Bấm OK để mở trang tải của Microsoft, cài bản Evergreen rồi mở lại ứng dụng.");
+    let title = wide("Quản lý lớp học");
+    unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_ICONWARNING) };
+    let _ = cloud::browser("https://developer.microsoft.com/microsoft-edge/webview2/");
+    true
 }
 
 /// Giao diện chỉ đọc được đúng những file hệ điều hành đã giao cho ứng dụng.
@@ -167,12 +206,28 @@ fn take_opened(opened: State<Opened>) -> Result<Vec<String>, String> {
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    #[cfg(windows)]
+    if need_webview() {
+        return;
+    }
+    let builder = tauri::Builder::default();
+    // Bấm đúp file khi ứng dụng đang mở: Windows chạy thêm một bản, bản đó chuyển file cho bản này rồi thoát.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+        open_files(app, qll_args(args.into_iter()));
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.unminimize();
+            let _ = w.set_focus();
+        }
+    }));
+    builder
         .manage(Opened::default())
         .manage(cloud::Cloud::default())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             app.manage(Store::new(app.path().app_data_dir()?));
+            #[cfg(windows)]
+            open_files(app.handle(), qll_args(std::env::args()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -187,12 +242,7 @@ pub fn run() {
         .run(|_app, _event| {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = _event {
-                use tauri::Emitter;
-                let paths = urls.iter().filter_map(|u| u.to_file_path().ok());
-                if let Ok(mut list) = _app.state::<Opened>().0.lock() {
-                    list.extend(paths);
-                }
-                let _ = _app.emit("opened-files", ());
+                open_files(_app, urls.iter().filter_map(|u| u.to_file_path().ok()));
             }
         });
 }

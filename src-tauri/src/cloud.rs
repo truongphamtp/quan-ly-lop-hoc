@@ -29,9 +29,17 @@ fn config() -> Option<Config> {
     }
 }
 
-fn browser(url: &str) -> Result<(), String> {
-    let program = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    std::process::Command::new(program).arg(url).spawn().map(|_| ()).map_err(|e| format!("Không mở được trình duyệt: {e}"))
+pub fn browser(url: &str) -> Result<(), String> {
+    let mut c = if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+    } else if cfg!(windows) {
+        let mut c = std::process::Command::new("rundll32");
+        c.arg("url.dll,FileProtocolHandler");
+        c
+    } else {
+        std::process::Command::new("xdg-open")
+    };
+    c.arg(url).spawn().map(|_| ()).map_err(|e| format!("Không mở được trình duyệt: {e}"))
 }
 
 async fn work<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {

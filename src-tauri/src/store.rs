@@ -33,7 +33,19 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
     let mut f = fs::File::create(&tmp)?;
     f.write_all(data)?;
     f.sync_all()?;
-    fs::rename(&tmp, path)
+    drop(f);
+    replace(&tmp, path)
+}
+
+/// Trên Windows, phần mềm diệt virus có thể giữ file trong chốc lát nên phải thử lại.
+fn replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    for _ in 0..if cfg!(windows) { 10 } else { 0 } {
+        match fs::rename(from, to) {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => std::thread::sleep(std::time::Duration::from_millis(50)),
+            done => return done,
+        }
+    }
+    fs::rename(from, to)
 }
 
 fn day_number() -> u64 {
@@ -204,7 +216,8 @@ impl Store {
         std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
         let mut f = o.open(&tmp).map_err(&fail)?;
         f.write_all(json.as_bytes()).and_then(|_| f.sync_all()).map_err(&fail)?;
-        fs::rename(tmp, p).map_err(&fail)
+        drop(f);
+        replace(&tmp, &p).map_err(&fail)
     }
 
     /// Không xoá hẳn: chuyển sang thư mục "deleted".
@@ -218,7 +231,7 @@ impl Store {
 
 /// Tên file chưa tồn tại trong thư mục: "a.xlsx", "a (1).xlsx"...
 pub fn free_path(dir: &Path, name: &str) -> PathBuf {
-    let clean: String = name.chars().map(|c| if "/\\:".contains(c) { '_' } else { c }).collect();
+    let clean: String = name.chars().map(|c| if "/\\:*?\"<>|".contains(c) { '_' } else { c }).collect();
     let p = Path::new(&clean);
     let stem = p.file_stem().unwrap_or_default().to_string_lossy();
     let ext = p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
