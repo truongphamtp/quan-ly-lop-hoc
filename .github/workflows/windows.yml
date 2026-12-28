@@ -1,9 +1,7 @@
 name: Tạo bản cài Windows
 
+# Chỉ chạy khi cần ra bản mới, vì kho riêng tư có giới hạn phút dựng mỗi tháng.
 on:
-  push:
-    branches: [main]
-    paths-ignore: ["**.md", "src-tauri/android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
