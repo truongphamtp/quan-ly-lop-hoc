@@ -1,9 +1,27 @@
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { android } from "../api";
+import { groupsOf, type Order } from "../core/groups";
+import type { ClassRoom, Student } from "../core/types";
 import { fmt, parseNum } from "../core/util";
 
 /** Android không nhận ra đuôi .qll và làm mờ file không quen, nên cho chọn mọi file rồi kiểm tra nội dung. */
 export const accept = (types: string) => (android ? undefined : types);
+/** Cách xếp danh sách sinh viên, dùng chung cho điểm danh và bảng điểm, nhớ cho lần mở sau. */
+export function useOrder(c: ClassRoom) {
+  const [order, set] = useState<Order>(() => (localStorage.getItem("sap-xep") === "nhom" ? "nhom" : "stt"));
+  const groups = groupsOf(c);
+  const names = new Map(groups.map((g) => [g.id, g.name]));
+  const picker = groups.length > 0 && (
+    <select aria-label="Sắp xếp danh sách" value={order} onChange={(e) => { set(e.target.value as Order); localStorage.setItem("sap-xep", e.target.value); }}>
+      <option value="stt">Xếp theo STT</option>
+      <option value="nhom">Xếp theo nhóm</option>
+    </select>
+  );
+  return { order: groups.length ? order : "stt" as Order, picker, grouped: groups.length > 0, groupName: (s: Student) => names.get(s.group ?? "") ?? "" };
+}
+/** Đánh dấu người đầu mỗi nhóm để kẻ vạch ngăn. */
+export const groupStart = (order: Order, now: Student, before?: Student) => (order === "nhom" && before && before.group !== now.group ? "first" : undefined);
+
 /** Điện thoại không kéo thả được. */
 const dropText = (t: ReactNode) => (android && typeof t === "string" ? t.replace(/^Kéo (.*?) vào đây, hoặc bấm để chọn/, "Bấm để chọn $1") : t);
 

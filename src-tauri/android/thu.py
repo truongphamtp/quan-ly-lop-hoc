@@ -108,5 +108,18 @@ time.sleep(3)
 find("^Bảng điểm$")
 shot("5-xoay")
 ok("xoay màn hình")
+
+# Máy gập: mở ra rồi gập lại khi ứng dụng đang chạy, không được mất lớp đang mở.
+adb("shell", "settings", "put", "system", "user_rotation", "0")
+pid = adb("shell", "pidof", APP).strip()
+for ten, size, dpi in (("6-mo-ra", "1840x2208", "420"), ("7-gap-lai", "1080x2092", "420")):
+    adb("shell", "wm", "size", size)
+    adb("shell", "wm", "density", dpi)
+    time.sleep(4)
+    find("^Bảng điểm$")
+    shot(ten)
+if adb("shell", "pidof", APP, check=False).strip() != pid:
+    raise SystemExit("Ứng dụng bị khởi động lại khi gập máy")
+ok("gập và mở máy")
 if not adb("shell", "pidof", APP, check=False).strip():
     raise SystemExit("Ứng dụng đã tắt giữa chừng")

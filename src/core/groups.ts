@@ -19,6 +19,16 @@ export function membersOf(c: ClassRoom, id: string | null) {
   return c.students.filter((s) => s.status === "active" && (id ? s.group === id : !s.group || !known.has(s.group)));
 }
 
+/** Thứ tự hiện danh sách: theo STT của lớp, hoặc gom từng nhóm. */
+export type Order = "stt" | "nhom";
+/** Xếp theo thứ tự nhóm, trong nhóm giữ STT, người chưa có nhóm ở cuối. */
+export function arrange<T>(c: ClassRoom, order: Order, rows: T[], student: (x: T) => Student): T[] {
+  if (order === "stt") return rows;
+  const rank = new Map(groupsOf(c).map((g, i) => [g.id, i]));
+  const of = (x: T) => rank.get(student(x).group ?? "") ?? rank.size;
+  return rows.map((x, i) => ({ x, i })).sort((a, b) => of(a.x) - of(b.x) || a.i - b.i).map((r) => r.x);
+}
+
 /** Chuyển sinh viên sang nhóm khác. Điểm đã có mà nhóm mới chưa có thì giữ lại thành điểm riêng, không để mất. */
 export function moveTo(c: ClassRoom, ids: string[], group: string | null) {
   const inputs = groupInputs(c);

@@ -82,7 +82,6 @@ jobs:
       matrix:
         include:
           - { ten: dien-thoai, profile: pixel_6 }
-          - { ten: may-gap, profile: pixel_fold }
           - { ten: may-tinh-bang, profile: pixel_tablet }
     steps:
       - uses: actions/checkout@v5

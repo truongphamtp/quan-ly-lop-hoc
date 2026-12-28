@@ -33,10 +33,20 @@ jobs:
       # Bản cài cũ trong bộ nhớ đệm không được lẫn vào bản mới.
       - run: rm -rf src-tauri/target/universal-apple-darwin/release/bundle
       # Mã ứng dụng đăng ký với Google. Chưa có thì bản cài vẫn chạy, chỉ ẩn phần đăng nhập.
-      - run: npx tauri build --target universal-apple-darwin
+      - run: npx tauri build --target universal-apple-darwin --no-bundle
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      # Máy GitHub đôi khi giữ ổ đĩa tạm ("Resource busy") nên bước đóng .dmg được thử lại.
+      - name: Đóng gói .app và .dmg
+        run: |
+          for i in 1 2 3 4; do
+            npx tauri bundle --target universal-apple-darwin --bundles app,dmg && exit 0
+            sleep 20
+            for d in /Volumes/dmg.* "/Volumes/Quản lý lớp học"*; do [ -d "$d" ] && hdiutil detach -force "$d" || true; done
+            rm -rf src-tauri/target/universal-apple-darwin/release/bundle
+          done
+          exit 1
       - run: cargo test --manifest-path src-tauri/Cargo.toml --workspace
       - name: Kiểm tra bản cài
         run: |

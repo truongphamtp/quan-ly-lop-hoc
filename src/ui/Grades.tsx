@@ -1,14 +1,14 @@
 import { useMemo, useRef, useState } from "react";
 import * as api from "../api";
 import { gradebookSheet } from "../core/export";
-import { canShare, inputsOf, MAX_SHARE, setGrade, setShare, type Input } from "../core/groups";
+import { arrange, canShare, inputsOf, MAX_SHARE, setGrade, setShare, type Input } from "../core/groups";
 import { gradeOf, scoreClass, shareOf } from "../core/score";
 import type { Column } from "../core/types";
 import { fmt, parseNum, plain } from "../core/util";
 import type { ViewProps } from "./App";
 import { AddColumnDialog } from "./AddColumn";
 import { GroupGrades } from "./Groups";
-import { cellKeys, NumInput, useUi } from "./kit";
+import { cellKeys, groupStart, NumInput, useOrder, useUi } from "./kit";
 import { StudentDialog } from "./StudentDialog";
 
 export function GradesView({ c, update, startByGroup }: ViewProps & { startByGroup?: boolean }) {
@@ -20,7 +20,9 @@ export function GradesView({ c, update, startByGroup }: ViewProps & { startByGro
   const table = useRef<HTMLTableElement>(null);
   const scores = useMemo(() => scoreClass(c), [c]);
   const q = plain(query);
-  const shown = scores.filter(({ student: s }) => !q || plain(`${s.last} ${s.first}`).includes(q) || s.id.includes(query.trim()));
+  const { order, picker, grouped, groupName } = useOrder(c);
+  const stt = new Map(scores.map((r, i) => [r.student.id, i + 1]));
+  const shown = arrange(c, order, scores.filter(({ student: s }) => !q || plain(`${s.last} ${s.first}`).includes(q) || s.id.includes(query.trim())), (r) => r.student);
   const fields = c.columns.flatMap((col) => inputsOf(col).flatMap((x) => [...(x.byGroup ? [{ id: `${x.id}%`, x, col, share: true }] : []), { id: x.id, x, col, share: false }]));
 
   /** Dán vùng ô từ Excel, bắt đầu từ ô đang chọn, theo thứ tự đang hiển thị. */
@@ -81,6 +83,7 @@ export function GradesView({ c, update, startByGroup }: ViewProps & { startByGro
             <button className={byGroup ? "on" : ""} aria-pressed={byGroup} onClick={() => setByGroup(true)}>Theo nhóm</button>
           </span>
           <input className="grow" disabled={byGroup} type="search" placeholder="Tìm theo tên hoặc mã sinh viên" aria-label="Tìm sinh viên" value={query} onChange={(e) => setQuery(e.target.value)} />
+          {!byGroup && picker}
           <small className="keys">Enter: xuống dòng. Dán được cả cột từ Excel.</small>
           <button onClick={() => setAdding(true)}>Thêm cột điểm</button>
           <button onClick={exportAll}>Lưu bảng điểm tổng…</button>
@@ -92,7 +95,7 @@ export function GradesView({ c, update, startByGroup }: ViewProps & { startByGro
           >
             <thead>
               <tr>
-                <th className="pin">Họ tên</th><th>Mã sinh viên</th>
+                <th className="n">STT</th><th className="pin">Họ tên</th>{grouped && <th>Nhóm</th>}<th>Mã sinh viên</th>
                 {c.columns.map((col) => [
                   ...(col.kind === "average" ? col.parts.flatMap((p) => [p.byGroup && shareHead(p), <th key={p.id} className="n"><small>{p.name}{p.byGroup && <><br />theo nhóm</>}</small></th>]) : []),
                   col.byGroup && shareHead(col),
@@ -109,8 +112,10 @@ export function GradesView({ c, update, startByGroup }: ViewProps & { startByGro
               {shown.map((r, row) => {
                 const s = r.student;
                 return (
-                  <tr key={s.id}>
+                  <tr key={s.id} className={groupStart(order, s, shown[row - 1]?.student)}>
+                    <td className="n dim">{stt.get(s.id)}</td>
                     <td className="pin"><button className="link" onClick={() => setDetail(s.id)}>{s.last} <b>{s.first}</b></button></td>
+                    {grouped && <td>{groupName(s) || <span className="dim">Chưa có</span>}</td>}
                     <td className="id">{s.id}</td>
                     {c.columns.map((col) => {
                       const x = r.cells[col.id];

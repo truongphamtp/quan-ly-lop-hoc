@@ -76,6 +76,7 @@ button:focus-visible, input:focus, select:focus, .drop:focus-within { box-shadow
 .sessions small { display: block; font-weight: 400; }
 .pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .bar { padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.bar.row { flex-wrap: wrap; } .bar.row > * { margin: 3px 8px 3px 0; } .bar > input.grow { min-width: 170px; }
 .bar + .bar { padding-top: 0; margin-top: -1px; }
 .scroll { flex: 1; overflow: auto; min-height: 0; }
 
@@ -148,6 +149,7 @@ textarea:focus { box-shadow: 0 0 0 2px var(--accent); }
 button.icon.star { color: var(--amber); }
 td.topic { white-space: normal; min-width: 160px; }
 .sheet td .tag + input { margin-left: 4px; }
+tr.first > td { border-top: 2px solid var(--accent); }
 button.back, button.small { display: none; }
 
 /* Màn hình chạm: nút và ô nhập to hơn, kể cả máy tính bảng dùng giao diện hai cột. */
@@ -161,9 +163,7 @@ button.back, button.small { display: none; }
   .side nav button { padding: 12px 10px; }
   .seg button { padding: 9px 12px; } .hours button { padding: 9px 10px; }
   td button.link { white-space: nowrap; } td, th { padding-left: 8px; padding-right: 8px; }
-  .bar > input.grow { min-width: 160px; }
   .side { width: 205px; } .sessions { width: 160px; } .keys { display: none; }
-  .bar.row { flex-wrap: wrap; } .bar.row > * { margin: 3px 8px 3px 0; }
   .tabs { overflow-x: auto; } .tabs button { flex: none; padding: 11px 2px; }
 }
 
@@ -205,11 +205,13 @@ button.back, button.small { display: none; }
   .roll thead { display: none; }
   .roll, .roll tbody { display: block; }
   .roll tr { display: flex; flex-wrap: wrap; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); }
-  .roll td { border: 0; padding: 2px 0; background: none !important; }
-  .roll td:nth-child(1) { width: 30px; text-align: left; } .roll td:nth-child(2) { flex: 1; white-space: normal; font-size: 16px; }
-  .roll td:nth-child(3) { color: var(--dim); font-size: 13px; }
-  .roll td:nth-child(4) { flex: 1 1 100%; } .roll .seg { display: flex; } .roll .seg button { flex: 1; padding: 11px 2px; }
-  .roll td:nth-child(5) { flex: 1; } .roll td:nth-child(5) .icon { border: 1px solid var(--line); padding: 5px 16px; } .roll td:nth-child(5) span { display: inline-block; min-width: 44px; text-align: center; }
+  .roll tr.first { border-top: 2px solid var(--accent); }
+  .roll td, .roll tr.first > td { border: 0; padding: 2px 0; background: none !important; }
+  .roll td:first-child { width: 30px; text-align: left; } .roll td.who { flex: 1; white-space: normal; font-size: 16px; }
+  .roll td.id, .roll td.team { color: var(--dim); font-size: 13px; }
+  .roll td.team { margin-right: 10px; }
+  .roll td.mark { flex: 1 1 100%; } .roll .seg { display: flex; } .roll .seg button { flex: 1; padding: 11px 2px; }
+  .roll td.plusses { flex: 1; } .roll td.plusses .icon { border: 1px solid var(--line); padding: 5px 16px; } .roll td.plusses span { display: inline-block; min-width: 44px; text-align: center; }
 }
 
 /* Điện thoại, máy gập đang đóng. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createClass, defaultRules, makeColumn } from "../src/core/classroom";
-import { addGroup, applyPasted, divide, groupSheet, dropOwn, groupsOf, membersOf, moveTo, ownGrades, parsePasted, removeGroup, setByGroup, setGrade, setGroupGrade, setShare } from "../src/core/groups";
+import { addGroup, applyPasted, arrange, divide, groupSheet, dropOwn, groupsOf, membersOf, moveTo, ownGrades, parsePasted, removeGroup, setByGroup, setGrade, setGroupGrade, setShare } from "../src/core/groups";
 import { gradeOf, scoreClass } from "../src/core/score";
 import { gradebookSheet } from "../src/core/export";
 import { buildRows } from "../src/core/statement";
@@ -16,6 +16,16 @@ function sample() {
 }
 
 describe("nhóm", () => {
+  it("xếp theo nhóm: theo thứ tự nhóm, trong nhóm giữ STT, người chưa có nhóm ở cuối", () => {
+    const { c } = sample();
+    const [a, b] = [addGroup(c), addGroup(c)];
+    moveTo(c, ["300", "303"], b.id);
+    moveTo(c, ["304", "302"], a.id);
+    const ids = (o: "stt" | "nhom") => arrange(c, o, c.students, (s) => s).map((s) => s.id);
+    expect(ids("nhom")).toEqual(["302", "304", "300", "303", "301"]);
+    expect(ids("stt")).toEqual(["300", "301", "302", "303", "304"]);
+  });
+
   it("chia ngẫu nhiên: mọi người đúng một nhóm, các nhóm hơn kém nhau nhiều nhất một người", () => {
     for (let count = 1; count <= 7; count++) {
       const { c } = sample();
