@@ -36,6 +36,8 @@ interface AskOptions {
   title: string;
   text: ReactNode;
   ok: string;
+  /** Chữ trên nút từ chối, mặc định là “Không”. */
+  cancel?: string;
   danger?: boolean;
 }
 interface Ui {
@@ -71,7 +73,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
           onClose={() => answer(false)}
           footer={
             <>
-              <button onClick={() => answer(false)}>Không</button>
+              <button onClick={() => answer(false)}>{q.cancel ?? "Không"}</button>
               <button autoFocus className={q.danger ? "danger" : "primary"} onClick={() => answer(true)}>{q.ok}</button>
             </>
           }
@@ -97,15 +99,20 @@ export function NumInput(p: {
   disabled?: boolean;
   className?: string;
   cell?: string;
+  /** Nhận cả “80%”. */
+  percent?: boolean;
   onPasteText?: (text: string) => void;
 }) {
+  const ui = useUi();
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? fmt(p.value, 4);
-  const n = parseNum(shown);
+  const n = parseNum(p.percent ? shown.replace("%", "") : shown);
+  const range = `Nhập số${p.min !== undefined ? ` từ ${fmt(p.min)}` : ""}${p.max !== undefined ? ` đến ${fmt(p.max)}` : ""}`;
   const bad = n === null ? !p.allowEmpty : isNaN(n) || (p.max !== undefined && n > p.max) || (p.min !== undefined && n < p.min);
   const commit = () => {
     if (draft === null) return;
-    if (!bad && n !== p.value) p.onChange(n);
+    if (bad) ui.toast(`${p.label}: không nhận “${draft}”. ${range}.`, true);
+    else if (n !== p.value) p.onChange(n);
     setDraft(null);
   };
   return (
@@ -114,7 +121,7 @@ export function NumInput(p: {
       inputMode="decimal"
       aria-label={p.label}
       aria-invalid={bad}
-      title={bad ? `Nhập số${p.min !== undefined ? ` từ ${fmt(p.min)}` : ""}${p.max !== undefined ? ` đến ${fmt(p.max)}` : ""}` : undefined}
+      title={bad ? range : undefined}
       data-cell={p.cell}
       disabled={p.disabled}
       value={shown}

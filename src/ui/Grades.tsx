@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 import * as api from "../api";
 import { gradebookSheet } from "../core/export";
-import { inputsOf, setGrade, type Input } from "../core/groups";
-import { gradeOf, scoreClass } from "../core/score";
+import { canShare, inputsOf, MAX_SHARE, setGrade, setShare, type Input } from "../core/groups";
+import { gradeOf, scoreClass, shareOf } from "../core/score";
 import type { Column } from "../core/types";
 import { fmt, parseNum, plain } from "../core/util";
 import type { ViewProps } from "./App";
@@ -11,36 +11,36 @@ import { GroupGrades } from "./Groups";
 import { cellKeys, NumInput, useUi } from "./kit";
 import { StudentDialog } from "./StudentDialog";
 
-export function GradesView({ c, update }: ViewProps) {
+export function GradesView({ c, update, startByGroup }: ViewProps & { startByGroup?: boolean }) {
   const ui = useUi();
   const [query, setQuery] = useState("");
-  const [byGroup, setByGroup] = useState(false);
+  const [byGroup, setByGroup] = useState(!!startByGroup);
   const [detail, setDetail] = useState("");
   const [adding, setAdding] = useState(false);
   const table = useRef<HTMLTableElement>(null);
   const scores = useMemo(() => scoreClass(c), [c]);
   const q = plain(query);
   const shown = scores.filter(({ student: s }) => !q || plain(`${s.last} ${s.first}`).includes(q) || s.id.includes(query.trim()));
-  const fields = c.columns.flatMap((col) => inputsOf(col).map((x) => ({ id: x.id, x, col })));
+  const fields = c.columns.flatMap((col) => inputsOf(col).flatMap((x) => [...(x.byGroup ? [{ id: `${x.id}%`, x, col, share: true }] : []), { id: x.id, x, col, share: false }]));
 
   /** Dán vùng ô từ Excel, bắt đầu từ ô đang chọn, theo thứ tự đang hiển thị. */
   const paste = (r0: number, f0: number, text: string) => {
     const lines = text.replace(/\r/g, "").replace(/\n+$/, "").split("\n").map((l) => l.split("\t"));
     let done = 0;
     let skipped = 0;
-    const edits: { x: Input; sid: string; v: number }[] = [];
+    const edits: { x: Input; sid: string; v: number; share: boolean }[] = [];
     lines.forEach((cells, i) =>
       cells.forEach((raw, j) => {
         const row = shown[r0 + i];
         const f = fields[f0 + j];
-        const v = parseNum(raw);
+        const v = parseNum(f?.share ? raw.replace("%", "") : raw);
         if (v === null) return;
-        if (!row || !f || isNaN(v) || v > f.col.max || row.cells[f.col.id].locked) return void skipped++;
-        edits.push({ x: f.x, sid: row.student.id, v });
+        if (!row || !f || isNaN(v) || v > (f.share ? MAX_SHARE : f.col.max) || (f.share && !canShare(c, f.x.id, row.student)) || row.cells[f.col.id].locked) return void skipped++;
+        edits.push({ x: f.x, sid: row.student.id, v, share: f.share });
         done++;
       }),
     );
-    if (edits.length) update((d) => edits.forEach((e) => setGrade(d, e.x, e.sid, e.v)));
+    if (edits.length) update((d) => edits.forEach((e) => (e.share ? setShare(d, e.x.id, e.sid, e.v) : setGrade(d, e.x, e.sid, e.v))));
     ui.toast(`Đã dán ${done} điểm.${skipped ? ` Bỏ qua ${skipped} ô không hợp lệ hoặc đã khoá.` : ""}`, skipped > 0);
   };
 
@@ -69,6 +69,7 @@ export function GradesView({ c, update }: ViewProps) {
   if (!c.columns.length)
     return <div className="view"><div className="empty"><h2>Chưa có cột điểm</h2><p className="dim">Mỗi môn có các cột khác nhau. Thêm cột đầu tiên để bắt đầu nhập điểm.</p><button className="primary" onClick={() => setAdding(true)}>Thêm cột điểm</button></div>{addDialog}</div>;
 
+  const shareHead = (x: Input) => <th key={`${x.id}%`} className="n" title="Điểm của mỗi người = % này × điểm chung của nhóm"><small>% điểm<br />nhóm</small></th>;
   let f = -1;
   const fieldIndex = new Map(fields.map((x) => [x.id, ++f]));
   return (
@@ -93,7 +94,8 @@ export function GradesView({ c, update }: ViewProps) {
               <tr>
                 <th className="pin">Họ tên</th><th>Mã sinh viên</th>
                 {c.columns.map((col) => [
-                  ...(col.kind === "average" ? col.parts.map((p) => <th key={p.id} className="n"><small>{p.name}{p.byGroup && <><br />theo nhóm</>}</small></th>) : []),
+                  ...(col.kind === "average" ? col.parts.flatMap((p) => [p.byGroup && shareHead(p), <th key={p.id} className="n"><small>{p.name}{p.byGroup && <><br />theo nhóm</>}</small></th>]) : []),
+                  col.byGroup && shareHead(col),
                   <th key={col.id} className="n">
                     {col.name || "(chưa đặt tên)"}<br />
                     <small>{fmt(col.weight)}%{col.byGroup && " · theo nhóm"}{col.lock && <> · <button className="link" onClick={() => unlock(col)}>Đã xuất, mở khoá</button></>}</small>
@@ -124,6 +126,24 @@ export function GradesView({ c, update }: ViewProps) {
                           onPasteText={(t) => paste(row, fieldIndex.get(id)!, t)}
                         /></>;
                       };
+                      const share = (f: Input, label: string) => {
+                        if (!f.byGroup) return null;
+                        const own = c.grades[f.id]?.[s.id] !== undefined;
+                        const free = canShare(c, f.id, s);
+                        const why = !s.group ? "Chưa có nhóm" : own ? (free ? "Đang dùng điểm riêng. Nhập % để theo điểm nhóm." : "Đang dùng điểm riêng, nhóm chưa có điểm.") : undefined;
+                        return (
+                          <td key={`${f.id}%`} className="n" title={why}>
+                            <NumInput
+                              percent cell={`${row}:${fieldIndex.get(`${f.id}%`)}`}
+                              label={`% điểm nhóm ${label}, ${s.last} ${s.first}`}
+                              value={own || !s.group ? null : shareOf(c, f.id, s)}
+                              allowEmpty min={0} max={MAX_SHARE} disabled={x.locked || !free}
+                              onChange={(v) => update((d) => setShare(d, f.id, s.id, v))}
+                              onPasteText={(t) => paste(row, fieldIndex.get(`${f.id}%`)!, t)}
+                            />
+                          </td>
+                        );
+                      };
                       const result = (
                         <span className="final" title={x.recalculated !== null ? `Tính lại ra ${fmt(x.recalculated)}` : undefined}>
                           {fmt(x.final)}{x.recalculated !== null && <span className="tag warn">khác</span>}
@@ -131,16 +151,18 @@ export function GradesView({ c, update }: ViewProps) {
                       );
                       if (col.kind === "average")
                         return [
-                          ...col.parts.map((p) => <td key={p.id} className="n">{input(p, p.name)}</td>),
+                          ...col.parts.flatMap((p) => [share(p, p.name), <td key={p.id} className="n">{input(p, p.name)}</td>]),
                           <td key={col.id} className="n">{x.gain > 0 && <small className="plus">+{fmt(x.gain)} </small>}{result}</td>,
                         ];
                       if (col.kind === "attendance") return <td key={col.id} className="n">{x.gain > 0 && <small className="plus">+{fmt(x.gain)} </small>}{result}</td>;
-                      return (
+                      // Hiện cả điểm sau cùng khi nó khác số đã nhập: có điểm cộng, hoặc do làm tròn.
+                      return [
+                        share(col, col.name),
                         <td key={col.id} className="n">
                           {input(col, col.name)}
-                          {(x.gain > 0 || x.recalculated !== null || (x.locked && x.final !== x.base)) && <> <small className="plus">+{fmt(x.gain)} =</small> {result}</>}
-                        </td>
-                      );
+                          {(x.gain > 0 || x.recalculated !== null || x.final !== x.base) && <> <small className="plus">{x.gain > 0 && `+${fmt(x.gain)} `}=</small> {result}</>}
+                        </td>,
+                      ];
                     })}
                     <td className="n">{fmt(r.bonusTotal)}{r.bonusLeft > 0 && <><br /><small>dư {fmt(r.bonusLeft)}</small></>}</td>
                     <td className={"n" + (r.complete ? " final" : " dim")}>{fmt(r.total)}</td>

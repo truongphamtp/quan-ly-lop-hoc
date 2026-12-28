@@ -113,6 +113,8 @@ export interface ClassRoom {
   grades: Record<string, Record<string, number>>; // cột hoặc bài → sinh viên → điểm
   groups?: Group[];
   groupGrades?: Record<string, Record<string, number>>; // cột hoặc bài → nhóm → điểm
+  /** Tỷ lệ % điểm nhóm mỗi người được hưởng, theo cột hoặc bài. Không có thì là 100. */
+  shares?: Record<string, Record<string, number>>; // cột hoặc bài → sinh viên → %
   rules: Rules;
   exports: ExportRecord[];
   /** Loại hình đào tạo (LEC, LAB, PRJ...), dùng cho phiếu kê khối lượng. */

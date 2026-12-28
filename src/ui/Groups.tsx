@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import * as api from "../api";
-import { addGroup, applyPasted, divide, groupSheet, groupsOf, inputsOf, membersOf, moveTo, parsePasted, removeGroup, setByGroup, setGroupGrade } from "../core/groups";
+import { addGroup, applyPasted, divide, dropOwn, groupSheet, groupsOf, inputsOf, membersOf, moveTo, ownGrades, parsePasted, removeGroup, setByGroup, setGroupGrade } from "../core/groups";
 import type { Student } from "../core/types";
 import { fmt, parseNum, plain } from "../core/util";
 import type { ViewProps } from "./App";
@@ -9,7 +9,7 @@ import { cellKeys, Field, Modal, NumInput, TextInput, useUi } from "./kit";
 const full = (s: Student) => `${s.last} ${s.first}`;
 
 /** Chia nhóm cho cả kỳ. Chọn sinh viên ở bất kỳ đâu rồi bấm vào nhóm cần chuyển tới. */
-export function GroupsView({ c, update }: ViewProps) {
+export function GroupsView({ c, update, onGrade }: ViewProps & { onGrade: () => void }) {
   const ui = useUi();
   const [picked, setPicked] = useState<string[]>([]);
   const [query, setQuery] = useState("");
@@ -55,6 +55,7 @@ export function GroupsView({ c, update }: ViewProps) {
           <button className={groups.length ? "" : "primary"} disabled={!c.students.length} onClick={() => setDialog("divide")}>Chia ngẫu nhiên…</button>
           <button onClick={() => setDialog("paste")}>Dán từ Excel…</button>
           <button onClick={() => update((d) => void addGroup(d))}>Thêm nhóm</button>
+          <button className={groups.length ? "primary" : ""} disabled={!groups.length} onClick={onGrade}>Chấm điểm nhóm</button>
           <button disabled={!groups.length} onClick={exportExcel}>Xuất Excel…</button>
         </div>
         {chosen.length > 0 && (
@@ -189,7 +190,20 @@ export function GroupGrades({ c, update }: ViewProps) {
 
   const toggle = async (id: string, name: string, on: boolean) => {
     if (!on && Object.keys(c.groupGrades?.[id] ?? {}).length && !(await ui.ask({ title: `Thôi chấm “${name}” theo nhóm?`, text: "Điểm nhóm đã nhập được chép xuống từng sinh viên.", ok: "Chuyển" }))) return;
-    update((d) => setByGroup(d, id, on));
+    const own = on ? ownGrades(c, id).length : 0;
+    const drop = own > 0 && (await ui.ask({
+      title: `“${name}” đã có điểm của ${own} người`,
+      text: "Dùng điểm nhóm: xoá các điểm này, mọi người theo điểm nhóm bạn sắp nhập. Giữ điểm riêng: những người này không theo điểm nhóm.",
+      ok: "Dùng điểm nhóm",
+      cancel: "Giữ điểm riêng",
+    }));
+    update((d) => {
+      setByGroup(d, id, on);
+      if (drop) dropOwn(d, id);
+    });
+  };
+  const useTeam = async (id: string, name: string, g: { id: string; name: string }, n: number) => {
+    if (await ui.ask({ title: `${g.name} dùng điểm nhóm?`, text: `Điểm riêng của ${n} người ở “${name}” sẽ bị xoá, họ theo điểm của nhóm.`, ok: "Dùng điểm nhóm" })) update((d) => dropOwn(d, id, g.id));
   };
   const paste = (r0: number, k0: number, text: string) => {
     let done = 0;
@@ -221,7 +235,7 @@ export function GroupGrades({ c, update }: ViewProps) {
         </div>
       </div>
       <div className="scroll sheet">
-        {!used.length ? <p className="dim" style={{ padding: 20 }}>Chọn cột cần chấm theo nhóm ở trên. Mỗi nhóm nhập một điểm, cả nhóm cùng nhận. Điểm của riêng ai thì sửa trong “Theo sinh viên”.</p> : (
+        {!used.length ? <p className="dim" style={{ padding: 20 }}>Chọn cột cần chấm theo nhóm ở trên. Mỗi nhóm nhập một điểm, cả nhóm cùng nhận. Ai được hưởng ít hoặc nhiều hơn thì sửa cột % trong “Theo sinh viên”.</p> : (
           <table ref={table} onKeyDown={cellKeys(table, groups.length)}>
             <thead><tr><th className="pin">Nhóm</th><th>Đề tài</th><th className="n">Số người</th>{used.map(({ x, col, name }) => <th key={x.id} className="n">{name}<br /><small>{col.lock ? "Đã xuất" : `tối đa ${fmt(col.max)}`}</small></th>)}</tr></thead>
             <tbody>
@@ -231,10 +245,10 @@ export function GroupGrades({ c, update }: ViewProps) {
                   <tr key={g.id}>
                     <td className="pin"><b>{g.name}</b></td><td className="topic">{g.topic}</td><td className="n">{members.length}</td>
                     {used.map(({ x, col, name }, k) => {
-                      const own = members.filter((s) => c.grades[x.id]?.[s.id] !== undefined).length;
+                      const own = ownGrades(c, x.id, g.id).length;
                       return (
                         <td key={x.id} className="n">
-                          {own > 0 && <small>{own} người điểm riêng </small>}
+                          {own > 0 && <><button className="link" disabled={!!col.lock} title="Bấm để bỏ điểm riêng và theo điểm nhóm" onClick={() => useTeam(x.id, name, g, own)}><small>{own} người điểm riêng</small></button> </>}
                           <NumInput cell={`${r}:${k}`} label={`${name}, ${g.name}`} value={c.groupGrades?.[x.id]?.[g.id] ?? null} allowEmpty min={0} max={col.max} disabled={!!col.lock} onChange={(v) => update((d) => setGroupGrade(d, x.id, g.id, v))} onPasteText={(t) => paste(r, k, t)} />
                         </td>
                       );

@@ -138,7 +138,7 @@ describe("đồng bộ", () => {
   it("từ chối file lạ, file hỏng và file của bản mới hơn", () => {
     expect(() => decodeDoc("{")).toThrow("bị hỏng");
     expect(() => decodeDoc("{}")).toThrow("không phải");
-    expect(() => decodeDoc(encodeDoc("x", emptyDoc()).replace('"formatVersion":2', '"formatVersion":3'))).toThrow("cập nhật");
+    expect(() => decodeDoc(encodeDoc("x", emptyDoc()).replace('"formatVersion":2', '"formatVersion":4'))).toThrow("cập nhật");
     const d = setDeviceName(emptyDoc(), "A", "a@x", 1);
     expect(setDeviceName(d, "A", "a@x", 2)).toBe(d);
     expect(decodeDoc(encodeDoc("x", d)).doc).toEqual(d);

@@ -29,6 +29,8 @@ export function moveTo(c: ClassRoom, ids: string[], group: string | null) {
     if (old?.leader === s.id) delete old.leader;
     if (group) s.group = group;
     else delete s.group;
+    // Tỷ lệ % là mức đóng góp trong nhóm cũ, không mang sang nhóm mới.
+    for (const x of inputs) delete c.shares?.[x.id]?.[s.id];
     inputs.forEach((x, i) => {
       const v = before[i];
       if (v !== null && gradeOf(c, x, s) === null) (c.grades[x.id] ??= {})[s.id] = v;
@@ -71,6 +73,7 @@ export function setByGroup(c: ClassRoom, id: string, on: boolean) {
       if (v !== null) (c.grades[id] ??= {})[s.id] = v;
     }
     delete c.groupGrades?.[id];
+    delete c.shares?.[id];
     delete x.byGroup;
   } else x.byGroup = true;
 }
@@ -79,6 +82,28 @@ export function setGroupGrade(c: ClassRoom, id: string, group: string, v: number
   const g = ((c.groupGrades ??= {})[id] ??= {});
   if (v === null) delete g[group];
   else g[group] = v;
+}
+
+/** Những người trong nhóm (hoặc trong mọi nhóm) đang có điểm riêng, nên không theo điểm nhóm. */
+export const ownGrades = (c: ClassRoom, id: string, group?: string) =>
+  c.students.filter((s) => s.status === "active" && s.group && (!group || s.group === group) && c.grades[id]?.[s.id] !== undefined);
+
+/** Bỏ điểm riêng để theo điểm nhóm. */
+export const dropOwn = (c: ClassRoom, id: string, group?: string) => ownGrades(c, id, group).forEach((s) => delete c.grades[id][s.id]);
+
+export const MAX_SHARE = 200;
+/** Đặt được % khi người đó đang theo điểm nhóm, hoặc có điểm nhóm để thay cho điểm riêng. */
+export const canShare = (c: ClassRoom, id: string, s: Student) =>
+  !!s.group && (c.grades[id]?.[s.id] === undefined || c.groupGrades?.[id]?.[s.group] !== undefined);
+
+/** Đặt % điểm nhóm cho một người, thay cho điểm riêng nếu có. Để trống là 100%. */
+export function setShare(c: ClassRoom, id: string, sid: string, v: number | null) {
+  const s = c.students.find((x) => x.id === sid);
+  if (!s || !canShare(c, id, s)) return;
+  delete c.grades[id]?.[sid];
+  const all = ((c.shares ??= {})[id] ??= {});
+  if (v === null || v === 100) delete all[sid];
+  else all[sid] = v;
 }
 
 /** Điểm của một người. Để trống hoặc trùng điểm nhóm thì quay về theo nhóm, khác thì thành điểm riêng. */

@@ -1,5 +1,5 @@
 import type { Cell, ClassRoom, Column, Sheet } from "./types";
-import { scoreStudent, scoreClass } from "./score";
+import { scoreStudent, scoreClass, shareOf } from "./score";
 import { codeFromName, findHeader, text } from "./roster";
 import { baseName, isoToVn, plain, round } from "./util";
 
@@ -142,11 +142,14 @@ export function gradebookSheet(c: ClassRoom): Sheet {
   return {
     name: "Bảng điểm",
     rows: [
-      [...head, ...c.columns.map((x) => `${x.name} (${x.weight}%)`), "Tổng tạm tính"],
+      [...head, ...c.columns.flatMap((x) => [...(x.byGroup ? [`${x.name}: % điểm nhóm`] : []), `${x.name} (${x.weight}%)`]), "Tổng tạm tính"],
       ...scoreClass(c).map((s, i): Cell[] => [
         i + 1, s.student.id, s.student.last, s.student.first, s.student.dob,
         s.attendance.absent, s.attendance.excused, s.attendance.late, s.bonusTotal,
-        ...c.columns.map((x) => s.cells[x.id].final),
+        ...c.columns.flatMap((x) => [
+          ...(x.byGroup ? [s.student.group && c.grades[x.id]?.[s.student.id] === undefined ? shareOf(c, x.id, s.student) : null] : []),
+          s.cells[x.id].final,
+        ]),
         round(s.total, 2),
       ]),
     ],

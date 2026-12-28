@@ -6,7 +6,7 @@ import { fmt, isoToVn, today } from "../core/util";
 import type { ViewProps } from "./App";
 import { ShareCard, useCloud } from "./cloud";
 import { ColumnsEditor } from "./ColumnsEditor";
-import { Field, NumInput, useUi } from "./kit";
+import { Field, NumInput, TextInput, useUi } from "./kit";
 
 export function SettingsView({ c, update, onDelete }: ViewProps & { onDelete: () => void }) {
   const ui = useUi();
@@ -88,9 +88,9 @@ export function SettingsView({ c, update, onDelete }: ViewProps & { onDelete: ()
         <div className="card stack">
           <h3>Thông tin lớp</h3>
           <div className="grid3">
-            <Field label="Tên lớp"><input value={c.name} onChange={(e) => update((d) => void (d.name = e.target.value))} /></Field>
-            <Field label="Mã lớp"><input value={c.code} onChange={(e) => update((d) => void (d.code = e.target.value))} /></Field>
-            <Field label="Học kỳ"><input list="terms" value={c.term} onChange={(e) => update((d) => void (d.term = e.target.value))} /></Field>
+            <Field label="Tên lớp"><TextInput label="Tên lớp" value={c.name} onChange={(v) => update((d) => void (d.name = v))} /></Field>
+            <Field label="Mã lớp"><TextInput label="Mã lớp" value={c.code} onChange={(v) => update((d) => void (d.code = v))} /></Field>
+            <Field label="Học kỳ"><TextInput label="Học kỳ" list="terms" value={c.term} onChange={(v) => update((d) => void (d.term = v))} /></Field>
             <Field label="Làm tròn điểm">
               <select value={r.decimals} onChange={(e) => rule("decimals", Number(e.target.value) as Rules["decimals"])}>
                 <option value={0}>Số nguyên</option><option value={1}>1 chữ số thập phân</option><option value={2}>2 chữ số thập phân</option>

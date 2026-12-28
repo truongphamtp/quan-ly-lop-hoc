@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createClass, defaultRules, makeColumn } from "../src/core/classroom";
-import { addGroup, applyPasted, divide, groupSheet, groupsOf, membersOf, moveTo, parsePasted, removeGroup, setByGroup, setGrade, setGroupGrade } from "../src/core/groups";
+import { addGroup, applyPasted, divide, groupSheet, dropOwn, groupsOf, membersOf, moveTo, ownGrades, parsePasted, removeGroup, setByGroup, setGrade, setGroupGrade, setShare } from "../src/core/groups";
 import { gradeOf, scoreClass } from "../src/core/score";
+import { gradebookSheet } from "../src/core/export";
 import { buildRows } from "../src/core/statement";
 import { conflicts, emptyDoc, encodeDoc, decodeDoc, merge, record, unflatten } from "../src/core/sync";
 
@@ -108,5 +109,97 @@ describe("nhóm", () => {
     expect(conflicts(both)).toEqual([]);
     const odd = { ...both, items: { ...both.items, "tuonglai/x": { v: 1, d: "Z", n: 1, t: 1 } } };
     expect(record(odd, c, "B", 4)).toBe(odd);
+  });
+
+  describe("% điểm nhóm", () => {
+    const team = () => {
+      const t = sample();
+      const g = addGroup(t.c).id;
+      moveTo(t.c, ["300", "301", "302"], g);
+      setByGroup(t.c, t.x.id, true);
+      setGroupGrade(t.c, t.x.id, g, 8.5);
+      return { ...t, g };
+    };
+
+    it("điểm cá nhân = % × điểm nhóm, đổi điểm nhóm thì tính lại", () => {
+      const { c, x, g, of } = team();
+      setShare(c, x.id, "300", 80);
+      setShare(c, x.id, "301", 85);
+      setShare(c, x.id, "303", 50); // chưa có nhóm nên không đặt được
+      expect([0, 1, 2, 3].map((i) => of(i))).toEqual([6.8, 7.225, 8.5, null]);
+      expect(scoreClass(c)[1].cells[x.id].final).toBe(7.2);
+      setGroupGrade(c, x.id, g, 9);
+      expect(of(0)).toBe(7.2);
+      setShare(c, x.id, "300", 120);
+      expect(of(0)).toBe(10); // không vượt mức tối đa của cột
+      setShare(c, x.id, "300", 0);
+      expect(of(0)).toBe(0);
+      setShare(c, x.id, "300", null);
+      setShare(c, x.id, "301", 100);
+      expect(c.shares).toEqual({ [x.id]: {} });
+    });
+
+    it("điểm riêng thắng %, nhập % thì theo lại điểm nhóm, nhóm chưa có điểm thì không mất điểm riêng", () => {
+      const { c, x, g, of } = team();
+      setGrade(c, x, "300", 5);
+      expect([of(0), ownGrades(c, x.id).length]).toEqual([5, 1]);
+      setShare(c, x.id, "300", 90);
+      expect([of(0), ownGrades(c, x.id).length]).toEqual([7.65, 0]);
+      setGrade(c, x, "300", 5);
+      setGrade(c, x, "303", 4); // không thuộc nhóm nào
+      dropOwn(c, x.id);
+      expect([of(0), of(3)]).toEqual([7.65, 4]);
+      setGrade(c, x, "300", 5);
+      setGroupGrade(c, x.id, g, null);
+      setShare(c, x.id, "300", 70);
+      expect(of(0)).toBe(5);
+    });
+
+    it("dùng được cho từng bài; tắt chấm nhóm hoặc đổi nhóm vẫn giữ điểm và không mang % theo", () => {
+      const { c, x, g, of } = team();
+      setShare(c, x.id, "300", 80);
+      setShare(c, x.id, "301", 60);
+      const h = addGroup(c).id;
+      moveTo(c, ["300"], h);
+      expect(of(0)).toBe(6.8);
+      dropOwn(c, x.id);
+      setGroupGrade(c, x.id, h, 9);
+      expect(of(0)).toBe(9);
+      setByGroup(c, x.id, false);
+      expect([c.grades[x.id], c.shares, of(1)]).toEqual([{ "300": 9, "301": 5.1, "302": 8.5 }, {}, 5.1]);
+      setByGroup(c, "p1", true);
+      setGroupGrade(c, "p1", g, 8);
+      setShare(c, "p1", "301", 50);
+      expect(scoreClass(c)[1].cells[c.columns[1].id].final).toBe(4);
+    });
+
+    it("bảng điểm tổng có cột %, số cột khớp tiêu đề", () => {
+      const { c, x } = team();
+      setShare(c, x.id, "300", 80);
+      setGrade(c, x, "301", 5);
+      const [head, ...rows] = gradebookSheet(c).rows;
+      const k = head.indexOf("Thu hoạch nhóm: % điểm nhóm");
+      expect(rows.map((r) => [r[k], r[k + 1]])).toEqual([[80, 6.8], [null, 5], [100, 8.5], [null, null], [null, null]]);
+      expect(rows.every((r) => r.length === head.length)).toBe(true);
+    });
+
+    it("đồng bộ giữ %, bản ứng dụng cũ không mở nhầm được", () => {
+      const { c, x } = team();
+      const plainDoc = record(emptyDoc(), c, "a", 1);
+      expect(encodeDoc(c.id, plainDoc)).toContain('"formatVersion":2');
+      setShare(c, x.id, "300", 80);
+      const doc = record(plainDoc, c, "a", 2);
+      const text = encodeDoc(c.id, doc);
+      expect(text).toContain('"formatVersion":3');
+      const back = unflatten(decodeDoc(text).doc, { id: c.id, archived: false });
+      expect(back.shares).toEqual({ [x.id]: { "300": 80 } });
+      expect(record(doc, back, "b", 3)).toBe(doc);
+      // Hai máy cùng sửa % của một người: báo trùng để chọn.
+      const one = structuredClone(c), two = structuredClone(c);
+      setShare(one, x.id, "300", 70);
+      setShare(two, x.id, "300", null);
+      const m = merge(record(doc, one, "a", 4), record(doc, two, "b", 5), "a", 6);
+      expect(conflicts(m)).toHaveLength(1);
+    });
   });
 });

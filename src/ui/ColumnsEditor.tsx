@@ -1,7 +1,7 @@
 import { makeColumn } from "../core/classroom";
 import type { Column } from "../core/types";
 import { fmt, newId } from "../core/util";
-import { NumInput } from "./kit";
+import { NumInput, TextInput } from "./kit";
 
 interface Props {
   columns: Column[];
@@ -23,7 +23,7 @@ export function ColumnsEditor({ columns, onChange, confirmDelete, hasData }: Pro
       {columns.map((c, i) => (
         <div key={c.id} className="stack">
           <div className="row">
-            <input className="grow" aria-label="Tên cột" value={c.name} placeholder="Tên cột" onChange={(e) => edit(c.id, (x) => void (x.name = e.target.value))} />
+            <TextInput className="grow" label="Tên cột" value={c.name} placeholder="Tên cột" onChange={(v) => edit(c.id, (x) => void (x.name = v))} />
             <select
               aria-label={`Cách tính cột ${c.name}`}
               value={c.kind}
@@ -58,7 +58,7 @@ export function ColumnsEditor({ columns, onChange, confirmDelete, hasData }: Pro
             <div className="card stack" style={{ marginLeft: 20, padding: 12 }}>
               {c.parts.map((p, j) => (
                 <div className="row" key={p.id}>
-                  <input className="grow" aria-label="Tên bài" value={p.name} onChange={(e) => edit(c.id, (x) => void (x.parts[j].name = e.target.value))} />
+                  <TextInput className="grow" label="Tên bài" value={p.name} onChange={(v) => edit(c.id, (x) => void (x.parts[j].name = v))} />
                   <span className="dim">Hệ số</span>
                   <NumInput label={`Hệ số ${p.name}`} value={p.weight} min={0} max={100} onChange={(v) => edit(c.id, (x) => void (x.parts[j].weight = v!))} />
                   <button

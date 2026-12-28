@@ -81,6 +81,8 @@ function Shell() {
   const [loadError, setLoadError] = useState("");
   const [currentId, setCurrentId] = useState("");
   const [tab, setTab] = useState<Tab>("attendance");
+  /** Mở bảng điểm ở phần chấm theo nhóm, khi đi từ tab Nhóm sang. */
+  const [gradeGroups, setGradeGroups] = useState(false);
   const [dialog, setDialog] = useState<"new" | "import" | "cloud" | null>(null);
   const [past, setPast] = useState<ClassRoom[]>([]);
   /** Học kỳ đang mở phiếu kê, theo khoá của groupByTerm. */
@@ -158,7 +160,7 @@ function Shell() {
     setPast([]);
   };
   const add = (n: ClassRoom) => {
-    setClasses([n, ...classes]);
+    setClasses([n, ...latest.current]);
     saver.save(n);
     open(n.id);
     setTab("attendance");
@@ -197,7 +199,7 @@ function Shell() {
     )
       return;
     const ids = new Set(group.map((x) => x.id));
-    const next = classes.map((x) => (ids.has(x.id) ? { ...x, archived } : x));
+    const next = latest.current.map((x) => (ids.has(x.id) ? { ...x, archived } : x));
     setClasses(next);
     next.filter((x) => ids.has(x.id)).forEach(saver.save);
     if (archived && ids.has(currentId)) open(firstOpen(next));
@@ -206,8 +208,8 @@ function Shell() {
   const importBackup = (text: string) => {
     const found = fromQll(text);
     if (!found) return ui.toast("Đây không phải file sao lưu của ứng dụng.", true);
-    const added = found.map((x) => (classes.some((k) => k.id === x.id) ? { ...x, id: newId(), name: `${x.name} (khôi phục)` } : x));
-    setClasses([...added, ...classes]);
+    const added = found.map((x) => (latest.current.some((k) => k.id === x.id) ? { ...x, id: newId(), name: `${x.name} (khôi phục)` } : x));
+    setClasses([...added, ...latest.current]);
     added.forEach(saver.save);
     open(added[0].id);
     setTab("attendance");
@@ -304,15 +306,15 @@ function Shell() {
               </div>
               <div className="tabs" role="tablist">
                 {TABS.map(([id, label]) => (
-                  <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{label}</button>
+                  <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => { setTab(id); setGradeGroups(false); }}>{label}</button>
                 ))}
               </div>
             </div>
             <ConflictBar key={`trung-${c.id}`} c={c} />
             {tab === "attendance" && <AttendanceView key={c.id} c={c} update={update} />}
-            {tab === "grades" && <GradesView key={c.id} c={c} update={update} />}
+            {tab === "grades" && <GradesView key={c.id} c={c} update={update} startByGroup={gradeGroups} />}
             {tab === "students" && <StudentsView key={c.id} c={c} update={update} />}
-            {tab === "groups" && <GroupsView key={c.id} c={c} update={update} />}
+            {tab === "groups" && <GroupsView key={c.id} c={c} update={update} onGrade={() => { setGradeGroups(true); setTab("grades"); }} />}
             {tab === "export" && <ExportView key={c.id} c={c} update={update} />}
             {tab === "logbook" && <LogbookView key={c.id} c={c} update={update} />}
             {tab === "settings" && <SettingsView key={c.id} c={c} update={update} onDelete={remove} />}

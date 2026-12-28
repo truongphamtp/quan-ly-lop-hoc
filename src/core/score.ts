@@ -80,9 +80,19 @@ export interface StudentScore {
   complete: boolean;
 }
 
-/** Điểm nhập của một người: điểm riêng nếu có, không thì điểm của nhóm khi chấm theo nhóm. */
-export const gradeOf = (c: ClassRoom, x: { id: string; byGroup?: boolean }, s: Student): number | null =>
-  c.grades[x.id]?.[s.id] ?? (x.byGroup && s.group ? c.groupGrades?.[x.id]?.[s.group] : undefined) ?? null;
+export const shareOf = (c: ClassRoom, id: string, s: Student) => c.shares?.[id]?.[s.id] ?? 100;
+
+/** Điểm nhập của một người: điểm riêng nếu có, không thì điểm nhóm nhân với % của người đó khi chấm theo nhóm. */
+export function gradeOf(c: ClassRoom, x: { id: string; byGroup?: boolean }, s: Student): number | null {
+  const own = c.grades[x.id]?.[s.id];
+  if (own !== undefined) return own;
+  const team = x.byGroup && s.group ? c.groupGrades?.[x.id]?.[s.group] : undefined;
+  if (team === undefined) return null;
+  const share = shareOf(c, x.id, s);
+  if (share === 100) return team;
+  const max = c.columns.find((col) => col.id === x.id || col.parts.some((p) => p.id === x.id))?.max ?? Infinity;
+  return round(Math.min(max, (team * share) / 100), 4);
+}
 
 export function baseScore(c: ClassRoom, col: Column, s: Student, att: AttendanceSummary): number | null {
   if (col.kind === "attendance") return Math.min(col.max, att.score);

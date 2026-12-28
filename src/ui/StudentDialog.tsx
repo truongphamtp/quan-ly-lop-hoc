@@ -1,15 +1,25 @@
 import { useState } from "react";
-import { scoreStudent } from "../core/score";
+import { inputsOf } from "../core/groups";
+import { scoreStudent, shareOf } from "../core/score";
+import type { Student } from "../core/types";
 import { fmt, isoToVn, newId } from "../core/util";
 import type { ViewProps } from "./App";
 import { MARKS } from "./Attendance";
-import { Modal, NumInput } from "./kit";
+import { Field, Modal, NumInput, TextInput } from "./kit";
 
 /** Toàn bộ thông tin của một sinh viên và cách tính ra từng điểm. */
 export function StudentDialog({ c, update, id, onClose }: ViewProps & { id: string; onClose: () => void }) {
   const [points, setPoints] = useState(1);
   const [reason, setReason] = useState("");
-  const s = c.students.find((x) => x.id === id)!;
+  const s = c.students.find((x) => x.id === id);
+  if (!s) return null;
+  const edit = (f: (x: Student) => void) => update((d) => f(d.students.find((x) => x.id === id)!));
+  /** Cách ra điểm từ điểm nhóm, khi người này đang theo điểm nhóm. */
+  const fromTeam = (col: (typeof c.columns)[number]) =>
+    inputsOf(col).flatMap((x) => {
+      const team = x.byGroup && s.group && c.grades[x.id]?.[id] === undefined ? c.groupGrades?.[x.id]?.[s.group] : undefined;
+      return team === undefined ? [] : [`${x.id === col.id ? "" : `${x.name}: `}điểm nhóm ${fmt(team)} × ${fmt(shareOf(c, x.id, s))}%`];
+    }).join("; ");
   const r = scoreStudent(c, s);
   const a = r.attendance;
   const marked = c.sessions.map((x, i) => ({ x, i, m: c.marks[x.id]?.[id] })).filter((x) => x.m);
@@ -31,7 +41,7 @@ export function StudentDialog({ c, update, id, onClose }: ViewProps & { id: stri
                 const x = r.cells[col.id];
                 return (
                   <tr key={col.id}>
-                    <td>{col.name}</td>
+                    <td>{col.name}{fromTeam(col) && <><br /><small>{fromTeam(col)}</small></>}</td>
                     <td className="n">{fmt(x.base) || "Chưa có"}</td>
                     <td className="n plus">{x.used > 0 ? `+${fmt(x.gain)} (dùng ${fmt(x.used)})` : ""}</td>
                     <td className="n final">{fmt(x.final)}</td>
@@ -74,6 +84,17 @@ export function StudentDialog({ c, update, id, onClose }: ViewProps & { id: stri
             <NumInput label="Số điểm cộng" value={points} min={0.1} max={100} onChange={(v) => setPoints(v!)} />
             <input className="grow" placeholder="Lý do" aria-label="Lý do" value={reason} onChange={(e) => setReason(e.target.value)} />
             <button onClick={() => { update((d) => void d.bonuses.push({ id: newId(), studentId: id, sessionId: null, points, reason: reason.trim() })); setReason(""); }}>Thêm điểm cộng</button>
+          </div>
+        </div>
+        <div className="card stack">
+          <h3>Sửa thông tin</h3>
+          <div className="grid2">
+            <Field label="Họ lót"><TextInput label="Họ lót" value={s.last} onChange={(v) => edit((x) => void (x.last = v.trim()))} /></Field>
+            <Field label="Tên"><TextInput label="Tên" value={s.first} onChange={(v) => edit((x) => void (x.first = v.trim() || x.first))} /></Field>
+            <Field label="Ngày sinh"><TextInput label="Ngày sinh" placeholder="31/12/2006" value={s.dob} onChange={(v) => edit((x) => void (x.dob = v.trim()))} /></Field>
+            <Field label="Vào lớp từ ngày" hint="Để trống là từ đầu kỳ. Các buổi trước ngày này không tính chuyên cần.">
+              <input type="date" value={s.joined ?? ""} onChange={(e) => edit((x) => void (e.target.value ? (x.joined = e.target.value) : delete x.joined))} />
+            </Field>
           </div>
         </div>
       </div>

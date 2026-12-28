@@ -53,7 +53,7 @@ export function ExportView({ c, update }: ViewProps) {
       const files = ready.map((r) => ({ name: outputName(r.t), sheet: buildSheet(r.t, r.fill!, asText, c.rules.decimals) }));
       const paths = await api.saveSheets(files);
       if (!paths) return;
-      update((d) => ready.forEach((r, i) => recordExport(d, r.columnId, r.fill!, paths[i].split("/").pop()!)));
+      update((d) => ready.forEach((r, i) => recordExport(d, r.columnId, r.fill!, paths[i].split(/[\\/]/).pop()!)));
       setSaved(paths);
       setItems([]);
     } catch (e) {
