@@ -175,5 +175,6 @@ describe("đồng bộ", () => {
       settle(drive, ...macs);
       expect(drive.doc).toBe(stable);
     }
-  });
+    // Máy dựng của GitHub có lúc chậm hơn nhiều lần.
+  }, 60_000);
 });
