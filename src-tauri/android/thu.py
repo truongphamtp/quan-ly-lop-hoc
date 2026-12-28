@@ -112,7 +112,7 @@ ok("xoay màn hình")
 # Máy gập: mở ra rồi gập lại khi ứng dụng đang chạy, không được mất lớp đang mở.
 adb("shell", "settings", "put", "system", "user_rotation", "0")
 pid = adb("shell", "pidof", APP).strip()
-for ten, size, dpi in (("6-mo-ra", "1840x2208", "420"), ("7-gap-lai", "1080x2092", "420")):
+for ten, size, dpi in (("6-mo-ra", "1840x2208", "420"), ("7-gap-lai", "1080x2092", "390")):
     adb("shell", "wm", "size", size)
     adb("shell", "wm", "density", dpi)
     time.sleep(4)

@@ -33,3 +33,5 @@ edit(
             </intent-filter>
         </activity>""",
 )
+# Hai màn hình của máy gập có thể khác mật độ điểm ảnh. Không khai báo thì Android dựng lại ứng dụng và mất chỗ đang mở.
+edit(manifest, "|screenLayout|uiMode\"", "|screenLayout|uiMode|density|fontScale|layoutDirection|navigation\"")
