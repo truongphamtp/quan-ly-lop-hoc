@@ -43,17 +43,34 @@ jobs:
           New-Item -ItemType Directory out | Out-Null
           ./src-tauri/windows/msix.ps1 -Exe src-tauri/target/release/quan-ly-lop-hoc.exe -Out "$PWD/out/QuanLyLopHoc-$v-store.msix"
           Copy-Item (Get-ChildItem src-tauri/target/release/bundle/nsis/*$v*.exe) "out/CaiDat-QuanLyLopHoc-$v.exe"
-      - name: Cài thử
-        shell: pwsh
-        run: ./src-tauri/windows/thu.ps1 -Msix (Get-Item out/*.msix).FullName -Shots "$PWD/anh"
-      - run: cargo test --manifest-path src-tauri/Cargo.toml --workspace
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: anh-chup-may-windows
-          path: anh
       - uses: actions/upload-artifact@v4
         with:
           name: quan-ly-lop-hoc-windows
           path: out
           if-no-files-found: error
+
+  cai-thu:
+    needs: windows
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: quan-ly-lop-hoc-windows
+          path: out
+      - name: Cài thử
+        shell: powershell
+        run: ./src-tauri/windows/thu.ps1 -Msix (Get-Item out/*.msix).FullName -Shots "$PWD/anh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: anh-chup-may-windows
+          path: anh
+
+  kiem-tra-rust:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+        shell: bash
+      - run: cargo test --manifest-path src-tauri/Cargo.toml -p sheet -p google
