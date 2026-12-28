@@ -3,7 +3,7 @@ name: Tạo bản cài macOS
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md"]
+    paths-ignore: ["**.md", "src-tauri/windows/**", ".github/workflows/windows.yml"]
   workflow_dispatch:
 
 permissions:
