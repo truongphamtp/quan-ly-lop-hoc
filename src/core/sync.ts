@@ -44,7 +44,7 @@ export function flatten(c: ClassRoom): Map<string, unknown> {
   const m = new Map<string, unknown>();
   const put = (path: string[], v: unknown) => void (v !== undefined && v !== null && m.set(path.map(enc).join("/"), v));
   const fields = (path: string[], o: object | undefined) => Object.entries(o ?? {}).forEach(([k, v]) => put([...path, k], v));
-  fields(["info"], { name: c.name, code: c.code, term: c.term, createdAt: c.createdAt });
+  fields(["info"], { name: c.name, code: c.code, term: c.term, createdAt: c.createdAt, kind: c.kind, teachers: c.teachers });
   fields(["rules"], c.rules);
   fields(["logbook"], c.logbook);
   for (const [name, list] of LISTS) for (const x of c[list]) fields([name, x.id], x);
@@ -99,6 +99,8 @@ export function unflatten(doc: Doc, local: { id: string; archived: boolean }): C
     rules: { ...defaultRules(), ...flat.rules },
     exports: (Object.values(flat.export ?? {}) as ExportRecord[]).sort((a, b) => (a.at < b.at ? -1 : 1)),
   };
+  if (flat.info?.kind) c.kind = info("kind");
+  if (flat.info?.teachers) c.teachers = flat.info.teachers as ClassRoom["teachers"];
   if (flat.logbook) c.logbook = { subject: "", subjectCode: "", classCode: "", ...flat.logbook };
   sortSessions(c);
   cleanTargets(c);
@@ -206,7 +208,7 @@ const MARKS: Record<string, string> = { absent: "Vắng", excused: "Có phép", 
 const FIELDS: Record<string, string> = {
   taken: "đã điểm danh", campus: "địa điểm", room: "phòng", content: "nội dung bài giảng", note: "ghi chú", hours: "thứ tự giờ",
   date: "ngày", time: "giờ", name: "tên", weight: "tỷ trọng", max: "điểm tối đa", parts: "các bài", lock: "điểm đã chốt",
-  last: "họ lót", first: "tên", dob: "ngày sinh", status: "trạng thái", withdrawn: "ngày huỷ lớp", joined: "ngày vào lớp", term: "học kỳ", code: "mã lớp",
+  last: "họ lót", first: "tên", dob: "ngày sinh", status: "trạng thái", withdrawn: "ngày huỷ lớp", joined: "ngày vào lớp", term: "học kỳ", kind: "loại hình", teachers: "số người dạy", code: "mã lớp",
   points: "số điểm", reason: "lý do", subject: "tên môn học", subjectCode: "mã môn học", classCode: "lớp",
   base: "điểm chuyên cần ban đầu", absent: "mức trừ khi vắng", excused: "mức trừ khi có phép", freeAbsences: "số lần nghỉ được miễn",
   latePerAbsence: "số lần muộn bằng 1 vắng", lateRemainder: "lần muộn còn lẻ", warnAt: "mức cảnh báo", bonusTargets: "cột nhận điểm cộng", decimals: "làm tròn điểm",

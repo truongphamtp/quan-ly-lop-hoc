@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 /** Chỉ dùng khi phát triển: cho trình duyệt đọc, ghi Excel bằng đúng mã Rust của ứng dụng. */
 function devSheets(): Plugin {
-  const template = "src-tauri/templates/so-dau-bai.xlsx";
+  const template = (url: string) => `src-tauri/templates/${url.endsWith("logbook") ? "so-dau-bai" : "phieu-ke"}.xlsx`;
   const run = (mode: string, input: Buffer, ...args: string[]) => {
     const r = spawnSync("src-tauri/target/debug/sheet", [mode, ...args], { input, maxBuffer: 1 << 28 });
     if (r.status !== 0) throw new Error(r.stderr?.toString() || "Chưa build: cargo build -p sheet");
@@ -22,12 +22,14 @@ function devSheets(): Plugin {
         const body = Buffer.concat(chunks);
         try {
           if (req.url === "/read") return void res.end(run("read", body));
-          if (req.url === "/template") return void res.end(`{"custom":false,"sheet":${run("read", readFileSync(template))}}`);
+          if (req.url === "/read-all") return void res.end(run("read-all", body));
+          if (req.url?.startsWith("/template/")) return void res.end(`{"custom":false,"sheets":${run("read-all", readFileSync(template(req.url)))}}`);
           const dir = join(process.env.DEV_OUT ?? "node_modules/.dev-out");
           mkdirSync(dir, { recursive: true });
-          if (req.url === "/logbook") {
-            const p = join(dir, JSON.parse(body.toString()).name);
-            writeFileSync(p, run("fill", body, template));
+          if (req.url?.startsWith("/form/")) {
+            const job = JSON.parse(body.toString()) as { name: string; sheets: unknown };
+            const p = join(dir, job.name);
+            writeFileSync(p, run("fill", Buffer.from(JSON.stringify(job.sheets)), template(req.url)));
             return void res.end(JSON.stringify(p));
           }
           const files = JSON.parse(body.toString()) as { name: string; sheet: unknown }[];

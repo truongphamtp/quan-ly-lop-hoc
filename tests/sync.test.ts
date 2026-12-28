@@ -15,6 +15,8 @@ function sample(): ClassRoom {
   c.marks[c.sessions[0].id] = { "3": "absent" };
   c.grades[col.id] = { "2/x": 8.5 };
   c.columns[1].lock = { at: "x", values: { "3": { score: 1, used: 0 } } };
+  c.kind = "LEC";
+  c.teachers = 2;
   c.logbook = { subject: "TTQT", subjectCode: "IB 404", classCode: "F" };
   return c;
 }

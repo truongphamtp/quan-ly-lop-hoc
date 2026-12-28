@@ -11,12 +11,17 @@ use zip::{ZipArchive, ZipWriter};
 #[derive(serde::Deserialize, Debug, Clone)]
 #[serde(untagged)]
 pub enum Value {
+    Num(f64),
+    /// Số hiển thị theo định dạng của một ô khác trong mẫu, dùng cho ngày.
+    Like { number: f64, like: String },
     Text(String),
     Run { text: String, font: String, size: u32 },
 }
 
 /// Các ô cần điền của một trang: "J5" → nội dung.
 pub type Page = BTreeMap<String, Value>;
+/// Định dạng của các ô được dùng làm mẫu.
+type Styles = BTreeMap<String, String>;
 type Parts = Vec<(String, Vec<u8>)>;
 
 fn bad(e: impl std::fmt::Display) -> String {
@@ -40,8 +45,21 @@ fn value(a: &quick_xml::events::attributes::Attribute) -> Result<String, String>
     quick_xml::escape::unescape(raw).map(|v| v.into_owned()).map_err(bad)
 }
 
-fn write_cell(w: &mut Writer<Vec<u8>>, r: &str, style: Option<&str>, value: &Value) -> Result<(), String> {
+fn write_cell(w: &mut Writer<Vec<u8>>, r: &str, style: Option<&str>, value: &Value, styles: &Styles) -> Result<(), String> {
+    let number = |w: &mut Writer<Vec<u8>>, style: Option<&str>, n: f64| {
+        let mut c = BytesStart::new("c");
+        c.push_attribute(("r", r));
+        if let Some(s) = style {
+            c.push_attribute(("s", s));
+        }
+        for e in [Event::Start(c), Event::Start(BytesStart::new("v")), Event::Text(BytesText::new(&n.to_string())), Event::End(BytesEnd::new("v")), Event::End(BytesEnd::new("c"))] {
+            w.write_event(e).map_err(bad)?;
+        }
+        Ok(())
+    };
     let (text, run) = match value {
+        Value::Num(n) => return number(w, style, *n),
+        Value::Like { number: n, like } => return number(w, styles.get(like).map(String::as_str).or(style), *n),
         Value::Text(t) => (t, None),
         Value::Run { text, font, size } => (text, Some((font, size.to_string()))),
     };
@@ -83,6 +101,17 @@ fn patch_sheet(xml: &[u8], page: &Page, is_copy: bool) -> Result<Vec<u8>, String
         let (col, row) = split_ref(r).ok_or_else(|| format!("Tên ô không hợp lệ: {r}"))?;
         rows.entry(row).or_default().insert(col, (r, text));
     }
+    let likes: Vec<&String> = page.values().filter_map(|v| if let Value::Like { like, .. } = v { Some(like) } else { None }).collect();
+    let mut styles = Styles::new();
+    if !likes.is_empty() {
+        for c in elements(std::str::from_utf8(xml).map_err(bad)?, "c")? {
+            if let (Some(r), Some(s)) = (c.get("r"), c.get("s")) {
+                if likes.contains(&r) {
+                    styles.insert(r.clone(), s.clone());
+                }
+            }
+        }
+    }
     let mut reader = Reader::from_reader(xml);
     let mut w = Writer::new(Vec::with_capacity(xml.len() + 4096));
     let mut pending = BTreeMap::new();
@@ -106,7 +135,7 @@ fn patch_sheet(xml: &[u8], page: &Page, is_copy: bool) -> Result<Vec<u8>, String
                         let style = attr(&e, "s");
                         w.write_event(Event::Start(e)).map_err(bad)?;
                         for (r, t) in cells.values() {
-                            write_cell(&mut w, r, style.as_deref(), t)?;
+                            write_cell(&mut w, r, style.as_deref(), t, &styles)?;
                         }
                         w.write_event(Event::End(BytesEnd::new("row"))).map_err(bad)?;
                     }
@@ -114,7 +143,7 @@ fn patch_sheet(xml: &[u8], page: &Page, is_copy: bool) -> Result<Vec<u8>, String
             }
             Event::End(e) if e.name().as_ref() == b"row" => {
                 for (r, t) in std::mem::take(&mut pending).values() {
-                    write_cell(&mut w, r, row_style.as_deref(), t)?;
+                    write_cell(&mut w, r, row_style.as_deref(), t, &styles)?;
                 }
                 w.write_event(Event::End(e)).map_err(bad)?;
             }
@@ -123,12 +152,12 @@ fn patch_sheet(xml: &[u8], page: &Page, is_copy: bool) -> Result<Vec<u8>, String
                 // Ô chưa có trong mẫu phải được chèn đúng thứ tự cột.
                 while pending.first_key_value().is_some_and(|(c, _)| *c < col) {
                     let (_, (r, t)) = pending.pop_first().unwrap();
-                    write_cell(&mut w, r, row_style.as_deref(), t)?;
+                    write_cell(&mut w, r, row_style.as_deref(), t, &styles)?;
                 }
                 match pending.remove(&col) {
                     None => w.write_event(event).map_err(bad)?,
                     Some((r, t)) => {
-                        write_cell(&mut w, r, attr(e, "s").as_deref(), t)?;
+                        write_cell(&mut w, r, attr(e, "s").as_deref(), t, &styles)?;
                         if let Event::Start(ref e) = event {
                             reader.read_to_end(e.name()).map_err(bad)?;
                         }
@@ -416,6 +445,16 @@ mod tests {
         let v: Page = serde_json::from_str(r#"{"D13":{"text":"o\nx\no","font":"Wingdings","size":9}}"#).unwrap();
         let out = part(&fill(TEMPLATE, NAME, &[v]).unwrap(), "xl/worksheets/sheet1.xml");
         assert!(out.contains("<c r=\"D13\" s=\"35\" t=\"inlineStr\"><is><r><rPr><rFont val=\"Wingdings\"/><charset val=\"2\"/><sz val=\"9\"/></rPr><t xml:space=\"preserve\">o\nx\no</t></r></is></c>"));
+    }
+
+    #[test]
+    fn so_va_ngay() {
+        let v: Page = serde_json::from_str(r#"{"A13":404,"B13":{"number":46224,"like":"A14"}}"#).unwrap();
+        let xml = part(TEMPLATE, "xl/worksheets/sheet1.xml");
+        let style = |r: &str| elements(&xml, "c").unwrap().into_iter().find(|c| c["r"] == r).unwrap()["s"].clone();
+        let out = part(&fill(TEMPLATE, NAME, &[v]).unwrap(), "xl/worksheets/sheet1.xml");
+        assert!(out.contains(&format!("<c r=\"A13\" s=\"{}\"><v>404</v></c>", style("A13"))));
+        assert!(out.contains(&format!("<c r=\"B13\" s=\"{}\"><v>46224</v></c>", style("A14"))));
     }
 
     #[test]

@@ -32,6 +32,7 @@ export interface NewClass {
   roster: Roster | null;
   columns: Column[];
   rules: Rules;
+  kind?: string;
 }
 
 export function createClass(n: NewClass): ClassRoom {
@@ -54,6 +55,7 @@ export function createClass(n: NewClass): ClassRoom {
     rules,
     exports: [],
   };
+  if (n.kind) c.kind = n.kind;
   sortSessions(c);
   cleanTargets(c);
   return c;

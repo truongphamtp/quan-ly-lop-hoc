@@ -12,6 +12,7 @@ import { FileDrop, Modal, UiProvider, useUi } from "./kit";
 import { LogbookView } from "./Logbook";
 import { NewClassDialog } from "./NewClass";
 import { SettingsView } from "./Settings";
+import { StatementView } from "./Statement";
 import { StudentsView } from "./Students";
 
 export type Update = (recipe: (draft: ClassRoom) => void) => void;
@@ -80,6 +81,8 @@ function Shell() {
   const [tab, setTab] = useState<Tab>("attendance");
   const [dialog, setDialog] = useState<"new" | "import" | "cloud" | null>(null);
   const [past, setPast] = useState<ClassRoom[]>([]);
+  /** Học kỳ đang mở phiếu kê, theo khoá của groupByTerm. */
+  const [statement, setStatement] = useState<string | null>(null);
   const [showOld, setShowOld] = useState(false);
   const saver = useSaver();
   const importRef = useRef<(text: string) => void>(() => {});
@@ -149,6 +152,7 @@ function Shell() {
   };
   const open = (id: string) => {
     setCurrentId(id);
+    setStatement(null);
     setPast([]);
   };
   const add = (n: ClassRoom) => {
@@ -212,11 +216,24 @@ function Shell() {
   const groups = groupByTerm(classes.filter((x) => !x.archived));
   const oldGroups = groupByTerm(classes.filter((x) => x.archived));
   const classButton = (x: ClassRoom) => (
-    <button key={x.id} className={x.id === currentId ? "on" : ""} onClick={() => open(x.id)}>
+    <button key={x.id} className={x.id === currentId && !report ? "on" : ""} onClick={() => open(x.id)}>
       <b>{x.name}</b>
       <small>{[x.code !== x.name && x.code, `${x.students.filter((s) => s.status === "active").length} SV`].filter(Boolean).join(" · ")}</small>
     </button>
   );
+  const report = statement === null ? undefined : [...groups, ...oldGroups].find((g) => g.key === statement);
+  const reportButton = (g: (typeof groups)[number]) => (
+    <button className={"report" + (g === report ? " on" : "")} aria-label={`Phiếu kê khối lượng ${termName(g.term)}`} onClick={() => setStatement(g.key)}>Phiếu kê khối lượng</button>
+  );
+  const editClass = (id: string, f: (x: ClassRoom) => void) => {
+    const now = latest.current.find((x) => x.id === id);
+    if (!now) return;
+    const next = produce(now, (d) => void f(d));
+    if (next === now) return;
+    // Sửa ngoài màn hình lớp nên không nằm trong chuỗi hoàn tác của lớp đang mở.
+    setPast([]);
+    put(next);
+  };
   const termName = (t: string) => t || "Chưa đặt học kỳ";
 
   return (
@@ -233,6 +250,7 @@ function Shell() {
                 <button className="link" aria-label={`Lưu trữ học kỳ ${termName(g.term)}`} onClick={() => setArchived(g.classes, true)}>Lưu trữ</button>
               </div>
               {g.classes.map(classButton)}
+              {reportButton(g)}
             </section>
           ))}
           {oldGroups.length > 0 && (
@@ -245,6 +263,7 @@ function Shell() {
                 <button className="link" aria-label={`Khôi phục học kỳ ${termName(g.term)}`} onClick={() => setArchived(g.classes, false)}>Khôi phục</button>
               </div>
               {g.classes.map(classButton)}
+              {reportButton(g)}
             </section>
           ))}
         </nav>
@@ -260,7 +279,12 @@ function Shell() {
             <button onClick={saver.retry}>Thử lại</button>
           </div>
         )}
-        {c ? (
+        {report ? (
+          <>
+            <div className="top"><h1 className="toptitle">Phiếu kê khối lượng <span className="dim">{termName(report.term)}</span></h1></div>
+            <StatementView key={report.key} termKey={report.key} term={report.term} classes={report.classes} edit={editClass} />
+          </>
+        ) : c ? (
           <>
             <div className="top">
               <div className="row">

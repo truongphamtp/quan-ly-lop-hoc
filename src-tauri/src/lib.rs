@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use sheet::Sheet;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use store::Store;
+use store::{Form, Store};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -75,27 +75,37 @@ async fn save_text(app: AppHandle, name: String, text: String) -> Result<Option<
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
-const DEFAULT_TEMPLATE: &[u8] = include_bytes!("../templates/so-dau-bai.xlsx");
+fn built_in(form: Form) -> &'static [u8] {
+    match form {
+        Form::Logbook => include_bytes!("../templates/so-dau-bai.xlsx"),
+        Form::Statement => include_bytes!("../templates/phieu-ke.xlsx"),
+    }
+}
 
 #[derive(Serialize)]
 struct Template {
     custom: bool,
-    sheet: Sheet,
+    sheets: Vec<Sheet>,
 }
 
-/// Mẫu sổ đầu bài đang dùng: của người dùng tải lên, hoặc mẫu có sẵn.
+/// Mẫu đang dùng: của người dùng tải lên, hoặc mẫu có sẵn.
 #[tauri::command]
-fn load_template(store: State<Store>) -> Result<Template, String> {
-    let own = store.template()?;
+fn load_template(store: State<Store>, form: Form) -> Result<Template, String> {
+    let own = store.template(form)?;
     Ok(Template {
         custom: own.is_some(),
-        sheet: sheet::read(own.as_deref().unwrap_or(DEFAULT_TEMPLATE))?,
+        sheets: sheet::read_all(own.as_deref().unwrap_or(built_in(form)))?,
     })
 }
 
 #[tauri::command]
-fn set_template(store: State<Store>, bytes: Option<Vec<u8>>) -> Result<(), String> {
-    store.set_template(bytes.as_deref())
+fn set_template(store: State<Store>, form: Form, bytes: Option<Vec<u8>>) -> Result<(), String> {
+    store.set_template(form, bytes.as_deref())
+}
+
+#[tauri::command]
+fn read_workbook(bytes: Vec<u8>) -> Result<Vec<Sheet>, String> {
+    sheet::read_all(&bytes)
 }
 
 #[tauri::command]
@@ -108,10 +118,20 @@ fn save_profile(store: State<Store>, json: String) -> Result<(), String> {
     store.set_profile(&json)
 }
 
+#[derive(Deserialize)]
+struct Filled {
+    sheet: String,
+    pages: Vec<sheet::Page>,
+}
+
+/// Điền vào mẫu đang dùng rồi hỏi chỗ lưu.
 #[tauri::command]
-async fn save_logbook(app: AppHandle, name: String, sheet: String, pages: Vec<sheet::Page>) -> Result<Option<String>, String> {
-    let own = app.state::<Store>().template()?;
-    let data = sheet::fill(own.as_deref().unwrap_or(DEFAULT_TEMPLATE), &sheet, &pages)?;
+async fn save_form(app: AppHandle, form: Form, name: String, sheets: Vec<Filled>) -> Result<Option<String>, String> {
+    let own = app.state::<Store>().template(form)?;
+    let mut data = own.unwrap_or_else(|| built_in(form).to_vec());
+    for f in &sheets {
+        data = sheet::fill(&data, &f.sheet, &f.pages)?;
+    }
     let Some(p) = app.dialog().file().set_file_name(&name).blocking_save_file() else {
         return Ok(None);
     };
@@ -157,7 +177,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             load_classes, save_class, delete_class, list_backups, read_sheet, save_sheets, save_text, reveal, take_opened,
-            load_template, set_template, load_profile, save_profile, save_logbook,
+            load_template, set_template, load_profile, save_profile, save_form, read_workbook,
             cloud::google_status, cloud::google_sign_in, cloud::google_pick, cloud::google_cancel, cloud::google_sign_out,
             cloud::drive_list, cloud::drive_info, cloud::drive_read, cloud::drive_create, cloud::drive_write,
             cloud::drive_people, cloud::drive_share, cloud::drive_unshare, cloud::load_links, cloud::save_link

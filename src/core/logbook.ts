@@ -184,8 +184,8 @@ export function readLayout(sheet: Sheet): Layout {
   };
 }
 
-/** Chữ thường, hoặc chữ có font và cỡ riêng (không đổi định dạng của ô). */
-export type CellText = string | { text: string; font: string; size: number };
+/** Chữ, số, số theo cách hiển thị của ô khác (như ngày), hoặc chữ có font và cỡ riêng (không đổi định dạng của ô). */
+export type CellText = string | number | { number: number; like: string } | { text: string; font: string; size: number };
 export type PageCells = Record<string, CellText>;
 
 /** Ba ô vuông, mỗi ô một dòng. Cỡ 9 để đủ ba dòng trong chiều cao hàng của mẫu và thẳng với chữ bên cạnh. */

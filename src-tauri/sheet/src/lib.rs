@@ -52,8 +52,14 @@ fn convert(d: &Data) -> Cell {
 
 /// Đọc trang tính đầu tiên có dữ liệu.
 pub fn read(bytes: &[u8]) -> Result<Sheet, String> {
+    Ok(read_all(bytes)?.swap_remove(0))
+}
+
+/// Mọi trang tính có dữ liệu, ít nhất một.
+pub fn read_all(bytes: &[u8]) -> Result<Vec<Sheet>, String> {
     let mut wb = open_workbook_auto_from_rs(Cursor::new(bytes))
         .map_err(|_| "Không đọc được file. Hãy chọn file Excel .xls hoặc .xlsx.".to_string())?;
+    let mut out = Vec::new();
     for name in wb.sheet_names() {
         let range = wb
             .worksheet_range(&name)
@@ -67,9 +73,12 @@ pub fn read(bytes: &[u8]) -> Result<Sheet, String> {
                     .collect()
             })
             .collect();
-        return Ok(Sheet { name, rows });
+        out.push(Sheet { name, rows });
     }
-    Err("File không có dữ liệu.".into())
+    if out.is_empty() {
+        return Err("File không có dữ liệu.".into());
+    }
+    Ok(out)
 }
 
 /// Ghi .xlsx. Kiểu dữ liệu từng ô (chữ hay số) được giữ nguyên.

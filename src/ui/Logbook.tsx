@@ -20,9 +20,9 @@ export function LogbookView({ c, update }: ViewProps) {
 
   const loadTemplate = async () => {
     try {
-      const t = await api.loadTemplate();
+      const t = await api.loadTemplate("logbook");
       setCustom(t.custom);
-      setLayout(readLayout(t.sheet));
+      setLayout(readLayout(t.sheets[0]));
       setError("");
     } catch (e) {
       setLayout(null);
@@ -64,7 +64,7 @@ export function LogbookView({ c, update }: ViewProps) {
     if (!layout) return;
     setBusy(true);
     try {
-      const p = await api.saveLogbook(`So_dau_bai_${c.code || c.name}.xlsx`, layout.sheetName, buildPages(c, sessions, h, layout));
+      const p = await api.saveForm("logbook", `So_dau_bai_${c.code || c.name}.xlsx`, [{ sheet: layout.sheetName, pages: buildPages(c, sessions, h, layout) }]);
       if (p) {
         ui.toast("Đã lưu sổ đầu bài.");
         await api.reveal(p);
@@ -80,7 +80,7 @@ export function LogbookView({ c, update }: ViewProps) {
     try {
       if (!/\.xlsx$/i.test(f.name)) throw new Error("Mẫu phải là file .xlsx. Nếu trường gửi file .xls, hãy mở bằng Excel và lưu thành .xlsx.");
       readLayout(await api.readSheet(f)); // từ chối ngay nếu không phải mẫu sổ đầu bài
-      await api.setTemplate(f);
+      await api.setTemplate("logbook", f);
       await loadTemplate();
       ui.toast("Đã dùng mẫu mới cho mọi lớp.");
     } catch (e) {
@@ -91,7 +91,7 @@ export function LogbookView({ c, update }: ViewProps) {
     const ok = await ui.ask({ title: "Dùng lại mẫu có sẵn?", text: "Mẫu bạn đã tải lên sẽ bị xoá khỏi ứng dụng.", ok: "Dùng mẫu có sẵn" });
     if (!ok) return;
     try {
-      await api.setTemplate(null);
+      await api.setTemplate("logbook", null);
       await loadTemplate();
     } catch (e) {
       ui.toast(api.message(e), true);
@@ -105,7 +105,7 @@ export function LogbookView({ c, update }: ViewProps) {
       <div className="card">
         <div className="grid4">
           <Field label="Họ tên giảng viên" hint="Nhớ cho mọi lớp">
-            {lecturer !== null && <TextInput label="Họ tên giảng viên" value={lecturer} onChange={(v) => { setLecturer(v); api.saveProfile({ lecturer: v }).catch((e) => ui.toast(api.message(e), true)); }} />}
+            {lecturer !== null && <TextInput label="Họ tên giảng viên" value={lecturer} onChange={(v) => { setLecturer(v); api.saveProfile((p) => void (p.lecturer = v)).catch((e) => ui.toast(api.message(e), true)); }} />}
           </Field>
           <Field label="Tên môn học"><TextInput label="Tên môn học" value={h.subject} onChange={(v) => setHead("subject", v)} /></Field>
           <Field label="Mã môn học"><TextInput label="Mã môn học" value={h.subjectCode} onChange={(v) => setHead("subjectCode", v)} /></Field>

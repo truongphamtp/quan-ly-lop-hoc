@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { DriveFile, Link } from "./core/engine";
 import type { PageCells } from "./core/logbook";
+import type { Teacher, TermInfo } from "./core/statement";
 import type { ClassRoom, Sheet } from "./core/types";
 
 const inApp = "__TAURI_INTERNALS__" in window;
@@ -49,28 +50,44 @@ export async function saveText(name: string, text: string): Promise<string | nul
   return useDev ? name : invoke("save_text", { name, text });
 }
 
-export interface Profile {
-  lecturer: string;
+/** Thông tin giảng viên và phần đã nhập cho phiếu kê từng học kỳ. Chỉ nằm trên máy này. */
+export interface Profile extends Teacher {
+  statements: Record<string, TermInfo>;
 }
+const NO_ONE: Teacher = { lecturer: "", gvCode: "", degree: "", position: "", phone: "", contract: "", school: "", faculty: "" };
 export async function loadProfile(): Promise<Profile> {
   const x = JSON.parse(useDev ? (localStorage.profile ?? "{}") : await invoke<string>("load_profile"));
-  return { lecturer: typeof x?.lecturer === "string" ? x.lecturer : "" };
+  return { ...NO_ONE, statements: {}, ...x };
 }
-export async function saveProfile(p: Profile): Promise<void> {
-  if (useDev) return void (localStorage.profile = JSON.stringify(p));
-  await invoke("save_profile", { json: JSON.stringify(p) });
+let writing: Promise<unknown> = Promise.resolve();
+/** Chỉ đổi các mục được đưa vào. Ghi lần lượt để hai lần ghi gần nhau không đè mất của nhau. */
+export function saveProfile(patch: (p: Profile) => void): Promise<void> {
+  const next = writing.then(async () => {
+    const p = await loadProfile();
+    patch(p);
+    const json = JSON.stringify(p);
+    if (useDev) localStorage.profile = json;
+    else await invoke("save_profile", { json });
+  });
+  writing = next.catch(() => {});
+  return next;
 }
 
-export async function loadTemplate(): Promise<{ custom: boolean; sheet: Sheet }> {
-  return useDev ? dev("template", "") : invoke("load_template");
+export type Form = "logbook" | "statement";
+export async function loadTemplate(form: Form): Promise<{ custom: boolean; sheets: Sheet[] }> {
+  return useDev ? dev(`template/${form}`, "") : invoke("load_template", { form });
 }
 /** null = quay về mẫu có sẵn. */
-export async function setTemplate(file: File | null): Promise<void> {
+export async function setTemplate(form: Form, file: File | null): Promise<void> {
   const bytes = file && Array.from(new Uint8Array(await file.arrayBuffer()));
-  if (!useDev) await invoke("set_template", { bytes });
+  if (!useDev) await invoke("set_template", { form, bytes });
 }
-export async function saveLogbook(name: string, sheet: string, pages: PageCells[]): Promise<string | null> {
-  return useDev ? dev("logbook", JSON.stringify({ name, sheet, pages })) : invoke("save_logbook", { name, sheet, pages });
+export async function readWorkbook(file: File): Promise<Sheet[]> {
+  const buf = await file.arrayBuffer();
+  return useDev ? dev("read-all", buf) : invoke("read_workbook", { bytes: Array.from(new Uint8Array(buf)) });
+}
+export async function saveForm(form: Form, name: string, sheets: { sheet: string; pages: PageCells[] }[]): Promise<string | null> {
+  return useDev ? dev(`form/${form}`, JSON.stringify({ name, sheets })) : invoke("save_form", { form, name, sheets });
 }
 
 export const reveal = async (path: string) => {

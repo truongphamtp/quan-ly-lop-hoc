@@ -99,6 +99,10 @@ export interface ClassRoom {
   grades: Record<string, Record<string, number>>; // cột hoặc bài → sinh viên → điểm
   rules: Rules;
   exports: ExportRecord[];
+  /** Loại hình đào tạo (LEC, LAB, PRJ...), dùng cho phiếu kê khối lượng. */
+  kind?: string;
+  /** Lớp có mấy người dạy. Không có thì suy từ những người đã được chia sẻ lớp. */
+  teachers?: 1 | 2;
   /** Thông tin đầu trang sổ đầu bài đã sửa tay. */
   logbook?: { subject: string; subjectCode: string; classCode: string };
 }

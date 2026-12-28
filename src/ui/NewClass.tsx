@@ -5,6 +5,7 @@ import { cleanTargets, copyConfig, createClass, defaultRules, makeColumn } from 
 import { parseRoster, type Roster } from "../core/roster";
 import type { ClassRoom, Column, Rules } from "../core/types";
 import { ColumnsEditor } from "./ColumnsEditor";
+import { KindSelect } from "./Statement";
 import { Field, FileDrop, Modal, NumInput } from "./kit";
 
 export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassRoom[]; onCreate: (c: ClassRoom) => void; onClose: () => void }) {
@@ -13,6 +14,7 @@ export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassR
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [term, setTerm] = useState(classes.find((c) => !c.archived)?.term ?? "");
+  const [kind, setKind] = useState("");
   const [source, setSource] = useState("");
   const [config, setConfig] = useState<{ columns: Column[]; rules: Rules }>(() => ({
     columns: [makeColumn("Chuyên cần", 10, "attendance")],
@@ -41,7 +43,7 @@ export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassR
         <>
           <span className="grow dim">{!roster && "Có thể tạo lớp trống rồi thêm danh sách sau."}</span>
           <button onClick={onClose}>Huỷ</button>
-          <button className="primary" disabled={!name.trim()} onClick={() => onCreate(createClass({ name, code, term, roster, ...config }))}>Tạo lớp</button>
+          <button className="primary" disabled={!name.trim()} onClick={() => onCreate(createClass({ name, code, term, roster, kind, ...config }))}>Tạo lớp</button>
         </>
       }
     >
@@ -55,10 +57,11 @@ export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassR
         </FileDrop>
         {error && <div className="note bad">{error}</div>}
         {roster?.problems.map((p) => <div className="note" key={p}>{p}</div>)}
-        <div className="grid3">
+        <div className="grid2">
           <Field label="Tên lớp"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ví dụ: Thanh toán quốc tế" /></Field>
           <Field label="Mã lớp"><input value={code} onChange={(e) => setCode(e.target.value)} /></Field>
           <Field label="Học kỳ"><input list="terms" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Ví dụ: HK2 2026-2027" /></Field>
+          <Field label="Loại hình" hint="Dùng cho phiếu kê khối lượng của học kỳ"><KindSelect value={kind} onChange={setKind} /></Field>
         </div>
         <label className="row">
           <span>Mỗi sinh viên được miễn trừ điểm</span>

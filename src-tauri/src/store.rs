@@ -6,6 +6,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const KEEP_BACKUPS: usize = 30;
 
+/// Các mẫu của trường mà ứng dụng điền vào.
+#[derive(serde::Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum Form {
+    Logbook,
+    Statement,
+}
+
 pub struct Store {
     root: PathBuf,
 }
@@ -113,22 +121,25 @@ impl Store {
         Ok(out)
     }
 
-    fn template_path(&self) -> PathBuf {
-        self.root.join("so-dau-bai.xlsx")
+    fn template_path(&self, form: Form) -> PathBuf {
+        self.root.join(match form {
+            Form::Logbook => "so-dau-bai.xlsx",
+            Form::Statement => "phieu-ke.xlsx",
+        })
     }
 
-    /// Mẫu sổ đầu bài do người dùng tải lên, nếu có.
-    pub fn template(&self) -> Result<Option<Vec<u8>>, String> {
-        let p = self.template_path();
+    /// Mẫu do người dùng tải lên, nếu có.
+    pub fn template(&self, form: Form) -> Result<Option<Vec<u8>>, String> {
+        let p = self.template_path(form);
         if !p.exists() {
             return Ok(None);
         }
-        fs::read(p).map(Some).map_err(err("Không đọc được mẫu sổ đầu bài"))
+        fs::read(p).map(Some).map_err(err("Không đọc được mẫu đã tải lên"))
     }
 
     /// None = quay về mẫu có sẵn trong ứng dụng.
-    pub fn set_template(&self, data: Option<&[u8]>) -> Result<(), String> {
-        let p = self.template_path();
+    pub fn set_template(&self, form: Form, data: Option<&[u8]>) -> Result<(), String> {
+        let p = self.template_path(form);
         match data {
             Some(d) => {
                 fs::create_dir_all(&self.root).map_err(err("Không lưu được mẫu"))?;
@@ -250,12 +261,14 @@ mod tests {
     #[test]
     fn mau_va_thong_tin_giang_vien() {
         let s = Store::new(tmp("tpl"));
-        assert_eq!(s.template().unwrap(), None);
-        s.set_template(Some(b"abc")).unwrap();
-        assert_eq!(s.template().unwrap(), Some(b"abc".to_vec()));
-        s.set_template(None).unwrap();
-        s.set_template(None).unwrap();
-        assert_eq!(s.template().unwrap(), None);
+        assert_eq!(s.template(Form::Logbook).unwrap(), None);
+        s.set_template(Form::Logbook, Some(b"abc")).unwrap();
+        assert_eq!(s.template(Form::Logbook).unwrap(), Some(b"abc".to_vec()));
+        s.set_template(Form::Logbook, None).unwrap();
+        s.set_template(Form::Logbook, None).unwrap();
+        assert_eq!(s.template(Form::Logbook).unwrap(), None);
+        s.set_template(Form::Statement, Some(b"k")).unwrap();
+        assert_eq!(s.template(Form::Logbook).unwrap(), None);
         assert_eq!(s.profile().unwrap(), "{}");
         s.set_profile("{\"a\":1}").unwrap();
         assert_eq!(s.profile().unwrap(), "{\"a\":1}");
