@@ -2,7 +2,7 @@ import type { Cell, ClassRoom, Session, Sheet } from "./types";
 import { text } from "./roster";
 import { plain } from "./util";
 
-export const CAMPUSES = ["HKN", "NVL", "PT", "PVT", "QT"];
+export const CAMPUSES = ["HKN", "NVL", "PT", "PVT", "QT", "Online"];
 export const HOURS = [1, 2, 3, 4, 5];
 export type DayPart = "morning" | "afternoon" | "evening";
 export const DAY_PARTS: Record<DayPart, string> = { morning: "Sáng", afternoon: "Chiều", evening: "Tối" };
