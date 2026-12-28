@@ -1,6 +1,6 @@
 # Quản lý lớp học
 
-Ứng dụng macOS (11 trở lên) quản lý điểm danh, điểm cộng và bảng điểm, đọc file `.xls` tải từ hệ thống của trường và xuất ra `.xlsx` để tải lên lại.
+Ứng dụng cho macOS (11 trở lên) và Windows (10, 11) quản lý điểm danh, điểm cộng và bảng điểm, đọc file `.xls` tải từ hệ thống của trường và xuất ra `.xlsx` để tải lên lại.
 
 ## Dùng ứng dụng
 
@@ -33,9 +33,20 @@ Phần đăng nhập chỉ hiện khi bản cài có mã ứng dụng của Goog
 3. **Google Auth Platform → Branding**: đặt tên ứng dụng, email liên hệ, trang chủ, chính sách riêng tư và tên miền (trang web nằm ở kho `quan-ly-lop-hoc-web`; thiếu thì nút Publish app bị mờ). **Audience**: chọn **External**, rồi bấm **Publish app** (để ở chế độ Testing thì cứ 7 ngày phải đăng nhập lại).
 4. **Data Access**: thêm quyền `.../auth/drive.file`.
 5. **Clients → Create client**: loại **Desktop app**. Chép **Client ID** và **Client secret**.
-6. Trên GitHub, mở kho này, **Settings → Secrets and variables → Actions**, tạo hai secret `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET`, rồi chạy lại **Actions → Tạo bản cài macOS → Run workflow**.
+6. Trên GitHub, mở kho này, **Settings → Secrets and variables → Actions**, tạo hai secret `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET`, rồi chạy lại **Actions → Tạo bản cài macOS** và **Tạo bản cài Windows → Run workflow**.
 
 Cách đồng bộ: mỗi lớp là một file JSON trong thư mục “Quản lý lớp học” trên Drive. Từng ô dữ liệu mang dấu máy và số thứ tự (`src/core/sync.ts`), nên hai người sửa cùng lúc vẫn gộp được. Phiên đăng nhập nằm trong `google.json` trong thư mục dữ liệu, chỉ tài khoản đang dùng máy đọc được.
+
+### Bản Windows và Microsoft Store
+
+Mỗi lần đẩy mã lên `main`, **Actions → Tạo bản cài Windows** tạo artifact `quan-ly-lop-hoc-windows` gồm:
+
+- `QuanLyLopHoc-<phiên bản>-store.msix`: nộp lên Partner Center. Gói chưa ký nên không cài trực tiếp được, Microsoft ký khi đăng.
+- `CaiDat-QuanLyLopHoc-<phiên bản>.exe`: cài thẳng lên máy để dùng thử.
+
+Tên và mã nhà phát hành nằm trong `src-tauri/windows/store.json`, phải trùng với trang **Product identity** của ứng dụng trên Partner Center. Mỗi lần nộp phải tăng `version` trong `src-tauri/tauri.conf.json`.
+
+Bản từ Store và bản `.exe` có thể giữ dữ liệu ở hai nơi khác nhau. Muốn chuyển thì lưu bản sao `.qll` ở bản này rồi mở ở bản kia.
 
 ## Phát triển
 
