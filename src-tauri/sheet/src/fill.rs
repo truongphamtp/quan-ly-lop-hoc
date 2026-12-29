@@ -464,18 +464,22 @@ mod tests {
         assert!(part(&out, "xl/worksheets/_rels/sheet1_p2.xml.rels").contains("/xl/printerSettings/printerSettings1_p2.bin"));
     }
 
+    /// Số định dạng của ô trong mẫu, để đổi mẫu không phải sửa kiểm tra.
+    fn style(cell: &str) -> String {
+        let xml = part(TEMPLATE, "xl/worksheets/sheet1.xml");
+        elements(&xml, "c").unwrap().into_iter().find(|c| c["r"] == cell).unwrap()["s"].clone()
+    }
+
     #[test]
     fn co_chu_rieng_khong_doi_dinh_dang_o() {
         let v: Page = serde_json::from_str(r#"{"D13":{"text":"o\nx\no","font":"Wingdings","size":9}}"#).unwrap();
         let out = part(&fill(TEMPLATE, NAME, &[v]).unwrap(), "xl/worksheets/sheet1.xml");
-        assert!(out.contains("<c r=\"D13\" s=\"35\" t=\"inlineStr\"><is><r><rPr><rFont val=\"Wingdings\"/><charset val=\"2\"/><sz val=\"9\"/></rPr><t xml:space=\"preserve\">o\nx\no</t></r></is></c>"));
+        assert!(out.contains(&format!("<c r=\"D13\" s=\"{}\" t=\"inlineStr\"><is><r><rPr><rFont val=\"Wingdings\"/><charset val=\"2\"/><sz val=\"9\"/></rPr><t xml:space=\"preserve\">o\nx\no</t></r></is></c>", style("D13"))));
     }
 
     #[test]
     fn so_va_ngay() {
         let v: Page = serde_json::from_str(r#"{"A13":404,"B13":{"number":46224,"like":"A14"}}"#).unwrap();
-        let xml = part(TEMPLATE, "xl/worksheets/sheet1.xml");
-        let style = |r: &str| elements(&xml, "c").unwrap().into_iter().find(|c| c["r"] == r).unwrap()["s"].clone();
         let out = part(&fill(TEMPLATE, NAME, &[v]).unwrap(), "xl/worksheets/sheet1.xml");
         assert!(out.contains(&format!("<c r=\"A13\" s=\"{}\"><v>404</v></c>", style("A13"))));
         assert!(out.contains(&format!("<c r=\"B13\" s=\"{}\"><v>46224</v></c>", style("A14"))));
