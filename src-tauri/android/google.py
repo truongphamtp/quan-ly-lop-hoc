@@ -1,11 +1,9 @@
 """Bấm Đăng nhập Google trên máy ảo rồi xem trình duyệt có mở, và ứng dụng ở nền có còn trả lời trình duyệt không."""
 import re
 import socket
-import sys
 import time
 
-sys.argv = [sys.argv[0], *sys.argv[1:]]
-from thu import APP, adb, find, label, nodes, shot, tap  # noqa: E402
+from thu import APP, adb, label, nodes, shot, tap
 
 
 def listening():
@@ -30,8 +28,12 @@ def ask(port):
 
 
 def main():
+    adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
     adb("root", check=False)
     time.sleep(3)
+    if any(label(n) == "Wait" for n in nodes()):
+        tap("^Wait$")
+        time.sleep(5)
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
     tap("^Đăng nhập Google")
     tap("^Đăng nhập( bằng)? Google$|^Đăng nhập$")
