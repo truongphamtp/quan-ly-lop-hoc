@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tờ giấy trong icon.svg. 824 đơn vị của ô nền xanh ứng với 72dp máy hiển thị, nên cả khung 108dp là 1236 đơn vị. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="1236" android:viewportHeight="1236">
+    <group android:translateX="106" android:translateY="106">
+        <path android:fillColor="#F6F3EA" android:pathData="M294,260h436a44,44 0 0 1 44,44v416a44,44 0 0 1 -44,44h-436a44,44 0 0 1 -44,-44v-416a44,44 0 0 1 44,-44z" />
+        <path android:fillColor="#1F5F5B" android:fillAlpha="0.28" android:pathData="M437,345h246a17,17 0 0 1 17,17v0a17,17 0 0 1 -17,17h-246a17,17 0 0 1 -17,-17v-0a17,17 0 0 1 17,-17zM437,495h196a17,17 0 0 1 17,17v0a17,17 0 0 1 -17,17h-196a17,17 0 0 1 -17,-17v-0a17,17 0 0 1 17,-17zM437,645h226a17,17 0 0 1 17,17v0a17,17 0 0 1 -17,17h-226a17,17 0 0 1 -17,-17v-0a17,17 0 0 1 17,-17z" />
+        <path android:strokeColor="#1F5F5B" android:strokeWidth="26" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M312,360l26,28 46,-54M312,510l26,28 46,-54" />
+        <path android:fillColor="#E08A3C" android:pathData="M316,662a30,30 0 1 0 60,0a30,30 0 1 0 -60,0z" />
+    </group>
+</vector>

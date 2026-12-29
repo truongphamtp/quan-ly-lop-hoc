@@ -40,17 +40,18 @@ describe("phiếu kê khối lượng", () => {
     expect(myShare(cls("X1", 1), 120, true, true)).toBe(60);
   });
 
-  it("mỗi lớp một dòng, gộp các lớp cùng môn khi chấm bài, tôn trọng chỗ sửa tay", () => {
+  it("mỗi lớp một dòng ở cả hai phiếu, tôn trọng chỗ sửa tay", () => {
     const test = [makeColumn("Kiểm tra thường kỳ", 10)];
     const classes = [cls("IB404SG", 58), cls("IB404SA", 35, "LEC", test), cls("IB404SC", 61, "LEC", test), cls("MGT396SC", 50, "PRJ", [], "Tranh tài giải pháp"), cls("ABC", 5, "")];
     const id = classes[1].id;
-    const { teaching, grading } = buildRows(classes, { [`t:${id}`]: { qty: 34 }, "f:ib 404": { date: "2026-07-21" } }, alone);
+    const { teaching, grading } = buildRows(classes, { [`t:${id}`]: { qty: 34 }, "f:ib 404": { date: "2026-07-21", qty: 999 }, [`f:${classes[2].id}`]: { date: "2026-07-22", qty: 60 }, "g:ib 404:test": { off: true }, [`g:test:${id}`]: { off: false } }, alone);
     expect(teaching.map((r) => [r.part, r.code, r.number, r.classes, r.qty, r.planned, r.actual])).toEqual([
       [-1, "", "", "", 5, 6, 4], [0, "IB", "404", "SA", 34, 6, 4], [0, "IB", "404", "SC", 61, 6, 4], [0, "IB", "404", "SG", 58, 6, 4], [2, "MGT", "396", "SC", 50, 6, 4],
     ]);
     const ib = grading.filter((r) => r.code === "IB");
     expect(ib.map((r) => [r.part, r.what, r.classes, r.qty, r.date, r.off])).toEqual([
-      [0, "Kiểm tra thường kỳ", "SA,SC", 95, "", false], [1, "Kết thúc học phần", "SA,SC,SG", 153, "2026-07-21", false],
+      [0, "Kiểm tra thường kỳ", "SA", 34, "", false], [0, "Kiểm tra thường kỳ", "SC", 61, "", true],
+      [1, "Kết thúc học phần", "SA", 34, "2026-07-21", false], [1, "Kết thúc học phần", "SC", 60, "2026-07-22", false], [1, "Kết thúc học phần", "SG", 58, "2026-07-21", false],
     ]);
     expect(grading.find((r) => r.code === "MGT")).toMatchObject({ off: true });
   });
@@ -68,7 +69,7 @@ describe("phiếu kê khối lượng", () => {
     expect(b).toMatchObject({ C13: "S8", A14: "", A33: "" });
     expect(Object.keys(a).filter((k) => /^[I-P](1[3-9]|2\d|3\d)$/.test(k))).toEqual([]);
     const [g] = fillForm(f.grading, grading, t, term, ["qty"]);
-    expect(g).toMatchObject({ C2: "KT", D8: 123, I8: "Thạc sĩ", D9: "Nguyễn A", I9: "0900", D10: "Giảng viên", I10: "Cơ hữu", A31: "IB", C31: "S0,S1,S2,S3,S4,S5,S6,S7,S8", E31: "Kết thúc học phần", F31: { number: 46224, like: "F31" }, G31: 126, G44: 126, G26: "", A15: "", A32: "" });
+    expect(g).toMatchObject({ C2: "KT", D8: 123, I8: "Thạc sĩ", D9: "Nguyễn A", I9: "0900", D10: "Giảng viên", I10: "Cơ hữu", A31: "IB", C31: "S0", E31: "Kết thúc học phần", F31: { number: 46224, like: "F31" }, G31: 10, C39: "S8", G39: 18, G44: 126, G26: "", A15: "", A40: "" });
     const [typed] = fillForm(f.grading, grading.map((r) => ({ ...r, date: "21/7/2026" })), t, term, []);
     expect(typed.F31).toEqual({ number: 46224, like: "F31" });
 

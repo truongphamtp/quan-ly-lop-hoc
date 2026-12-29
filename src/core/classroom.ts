@@ -68,6 +68,75 @@ export function copyConfig(from: ClassRoom): { columns: Column[]; rules: Rules }
   return { columns, rules };
 }
 
+export interface TakeOptions {
+  columns: boolean;
+  attendance: boolean;
+  bonus: boolean;
+}
+
+/** Cột hoặc bài đã có điểm. */
+const scored = (c: ClassRoom, id: string) => [c.grades, c.groupGrades, c.shares].some((x) => Object.keys(x?.[id] ?? {}).length > 0);
+
+/**
+ * Lấy cột điểm và quy định của lớp khác cho lớp đã có dữ liệu. Cột, bài được ghép theo tên nên điểm đã nhập còn nguyên;
+ * cột đã có điểm hoặc đã xuất không bị xoá và không đổi cách tính. Trả về tên các cột như vậy.
+ */
+export function takeConfig(c: ClassRoom, from: ClassRoom, use: TakeOptions): { extra: string[]; fixed: string[] } {
+  const src = copyConfig(from);
+  const out = { extra: [] as string[], fixed: [] as string[] };
+  const used = (x: Column) => !!x.lock || [x.id, ...x.parts.map((p) => p.id)].some((id) => scored(c, id));
+  const pull = <T extends { name: string }>(all: T[], name: string): T | undefined => {
+    const i = all.findIndex((x) => plain(x.name) === plain(name));
+    return i < 0 ? undefined : all.splice(i, 1)[0];
+  };
+  if (use.columns) {
+    const left = [...c.columns];
+    const next = src.columns.map((s): Column => {
+      const mine = pull(left, s.name);
+      if (!mine) return { ...s, id: newId(), parts: s.parts.map((p) => ({ ...p, id: newId() })) };
+      mine.weight = s.weight;
+      if (mine.lock || (used(mine) && mine.kind !== s.kind)) {
+        if (mine.lock || mine.kind !== s.kind) out.fixed.push(mine.name);
+        return mine;
+      }
+      const parts = [...mine.parts];
+      const merged = s.parts.map((p) => {
+        const old = pull(parts, p.name);
+        if (!old) return { ...p, id: newId() };
+        old.weight = p.weight;
+        if (!scored(c, old.id)) setFlag(old, p.byGroup);
+        return old;
+      });
+      const byGroup = scored(c, mine.id) ? mine.byGroup : s.byGroup;
+      Object.assign(mine, { kind: s.kind, max: s.max, missingAsZero: s.missingAsZero, parts: [...merged, ...parts.filter((p) => scored(c, p.id))] });
+      setFlag(mine, byGroup);
+      return mine;
+    });
+    const kept = left.filter(used);
+    out.extra = kept.map((x) => x.name);
+    c.columns = [...next, ...kept];
+  }
+  if (use.attendance) {
+    const { base, absent, excused, freeAbsences, latePerAbsence, lateRemainder, warnAt } = src.rules;
+    Object.assign(c.rules, { base, absent, excused, freeAbsences, latePerAbsence, lateRemainder, warnAt });
+  }
+  if (use.bonus) {
+    c.rules.decimals = src.rules.decimals;
+    c.rules.bonusTargets = src.rules.bonusTargets.flatMap((t) => {
+      const name = plain(src.columns.find((x) => x.id === t.columnId)?.name ?? "");
+      const col = c.columns.find((x) => plain(x.name) === name);
+      return col ? [{ columnId: col.id, rate: t.rate }] : [];
+    });
+  }
+  cleanTargets(c);
+  return out;
+}
+
+const setFlag = (x: { byGroup?: boolean }, on: boolean | undefined) => {
+  if (on) x.byGroup = true;
+  else delete x.byGroup;
+};
+
 /** Bỏ các cột nhận điểm cộng không còn tồn tại. */
 export function cleanTargets(c: { columns: Column[]; rules: Rules }) {
   const ids = new Set(c.columns.map((x) => x.id));

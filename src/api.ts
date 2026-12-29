@@ -112,11 +112,22 @@ export interface Person {
   email: string;
   owner: boolean;
 }
+/** Android: giữ ứng dụng hoạt động trong lúc trình duyệt đang mở trang của Google (MainActivity.kt). */
+const awake = async <T>(job: Promise<T>): Promise<T> => {
+  const w = window as unknown as { AndroidSignIn?: { start: () => boolean; stop: () => void } };
+  w.AndroidSignIn?.start();
+  try {
+    return await job;
+  } finally {
+    w.AndroidSignIn?.stop();
+  }
+};
+
 /** Google Drive. Khi chạy thử trong trình duyệt thì không có phần này. */
 export const google = {
   status: async (): Promise<{ available: boolean; email: string | null }> => (useDev ? { available: false, email: null } : invoke("google_status")),
-  signIn: () => invoke<string>("google_sign_in"),
-  pick: (ids: string[]) => invoke<string[]>("google_pick", { ids }),
+  signIn: () => awake(invoke<string>("google_sign_in")),
+  pick: (ids: string[]) => awake(invoke<string[]>("google_pick", { ids })),
   cancel: () => invoke<void>("google_cancel"),
   signOut: () => invoke<void>("google_sign_out"),
   list: () => invoke<DriveFile[]>("drive_list"),

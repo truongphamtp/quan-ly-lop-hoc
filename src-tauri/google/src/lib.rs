@@ -110,7 +110,13 @@ fn explain(e: ureq::Error) -> String {
 /// Trang trả về cho trình duyệt sau khi đăng nhập.
 fn reply(mut s: &TcpStream, ok: bool) {
     let msg = if ok { "Xong. Bạn có thể đóng trang này và quay lại ứng dụng." } else { "Chưa đăng nhập được. Hãy quay lại ứng dụng và thử lại." };
-    let body = format!("<!doctype html><meta charset=utf-8><title>Quản lý lớp học</title><body style=\"font:18px -apple-system,sans-serif;text-align:center;margin-top:20vh\">{msg}");
+    // Android không cho ứng dụng tự hiện lên trước trình duyệt, nên cần nút để quay lại.
+    let back = if cfg!(target_os = "android") {
+        "<p style=\"margin-top:32px\"><a style=\"background:#1f5f5b;color:#fff;padding:14px 24px;border-radius:10px;text-decoration:none\" href=\"intent://mo#Intent;scheme=vn.quanlylophoc.app;package=vn.quanlylophoc.app;end\">Quay lại ứng dụng</a></p>"
+    } else {
+        ""
+    };
+    let body = format!("<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>Quản lý lớp học</title><body style=\"font:18px -apple-system,sans-serif;text-align:center;margin-top:20vh\">{msg}{back}");
     let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
 }
 

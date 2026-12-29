@@ -348,7 +348,7 @@ function Shell() {
             {tab === "groups" && <GroupsView key={c.id} c={c} update={update} onGrade={() => { setGradeGroups(true); setTab("grades"); }} />}
             {tab === "export" && <ExportView key={c.id} c={c} update={update} />}
             {tab === "logbook" && <LogbookView key={c.id} c={c} update={update} />}
-            {tab === "settings" && <SettingsView key={c.id} c={c} update={update} onDelete={remove} />}
+            {tab === "settings" && <SettingsView key={c.id} c={c} update={update} classes={classes} onDelete={remove} />}
           </>
         ) : (
           <div className="empty">

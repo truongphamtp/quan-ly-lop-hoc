@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { produce } from "immer";
-import { copyConfig, createClass, defaultRules, fromQll, groupByTerm, makeColumn, readClass, toQll } from "../src/core/classroom";
+import { copyConfig, createClass, takeConfig, defaultRules, fromQll, groupByTerm, makeColumn, readClass, toQll } from "../src/core/classroom";
 import { applyRoster, codeFromName, diffRoster, parseRoster } from "../src/core/roster";
 import { attendance, scoreStudent } from "../src/core/score";
 import { buildSheet, fillTemplate, guessColumn, outputName, parseTemplate, recordExport } from "../src/core/export";
@@ -335,4 +335,30 @@ it("bảng điểm danh gửi sinh viên: chỉ buổi đã điểm danh, không
   expect(rows[0].slice(4, 8)).toEqual(["Buổi 1\n31/12/2026", "Buổi 2\n07/01/2027", "Buổi 3\n09/01/2027", "Vắng"]);
   expect(rows[1].slice(4)).toEqual(["V*", "V", "M", 2, 0, 1, 0, 9]);
   expect(JSON.stringify(rows)).not.toContain("01/01/2006");
+});
+
+it("lấy thiết lập từ lớp khác mà không mất điểm đã nhập", () => {
+  const make = (columns: ReturnType<typeof makeColumn>[]) => createClass({ name: "A", code: "", term: "", roster: null, columns, rules: defaultRules() });
+  const avg = { ...makeColumn("Thường kỳ", 20, "average"), parts: [{ id: "p1", name: "Bài 1", weight: 1 }, { id: "p2", name: "Bài 2", weight: 2, byGroup: true }] };
+  const from = make([makeColumn("Chuyên cần", 15, "attendance"), avg, makeColumn("Giữa kỳ", 25)]);
+  from.rules = { ...from.rules, absent: 2, freeAbsences: 3, decimals: 2, bonusTargets: [{ columnId: from.columns[2].id, rate: 0.5 }] };
+  const before = JSON.stringify(from);
+
+  const c = make([
+    makeColumn("Dự án", 30), makeColumn("giữa kỳ", 10, "average"), makeColumn("Bỏ đi", 5),
+    { ...makeColumn("thường kỳ", 40, "average"), parts: [{ id: "q1", name: "bài 1", weight: 5 }, { id: "q3", name: "Bài 3", weight: 1 }, { id: "q4", name: "Bài 4", weight: 1 }] },
+  ]);
+  const [project, mid, , often] = c.columns;
+  mid.parts = [{ id: "m1", name: "Bài 1", weight: 1 }];
+  c.grades = { [project.id]: { s: 7 }, m1: { s: 8 }, q1: { s: 9 }, q3: { s: 6 } };
+  const grades = JSON.stringify(c.grades);
+  expect(takeConfig(c, from, { columns: true, attendance: false, bonus: true })).toEqual({ extra: ["Dự án"], fixed: ["giữa kỳ"] });
+  expect(c.columns.map((x) => [x.name, x.weight, x.kind])).toEqual([["Chuyên cần", 15, "attendance"], ["thường kỳ", 20, "average"], ["giữa kỳ", 25, "average"], ["Dự án", 30, "manual"]]);
+  expect(c.columns[1].id).toBe(often.id);
+  expect(c.columns[1].parts.map((p) => [p.id === "p2" ? "trùng mã" : p.name, p.weight, !!p.byGroup])).toEqual([["bài 1", 1, false], ["Bài 2", 2, true], ["Bài 3", 1, false]]);
+  expect(c.rules).toMatchObject({ absent: 1, freeAbsences: 1, decimals: 2, bonusTargets: [{ columnId: mid.id, rate: 0.5 }] });
+  takeConfig(c, from, { columns: false, attendance: true, bonus: false });
+  expect(c.rules).toMatchObject({ absent: 2, freeAbsences: 3 });
+  expect(JSON.stringify(c.grades)).toBe(grades);
+  expect(JSON.stringify(from)).toBe(before);
 });

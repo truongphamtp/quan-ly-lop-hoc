@@ -72,8 +72,8 @@ export function StatementView({ termKey, term, classes, edit }: { termKey: strin
     ...(info.semester.trim() && info.year.trim() ? [] : ["Chưa nhập học kỳ, năm học."]),
     ...teaching.filter((r) => !r.off && r.part < 0).map((r) => `Lớp ${r.subject} ${r.classes} chưa chọn loại hình nên chưa được kê.`),
     ...used.filter((r) => !r.code || !r.number || !r.subject).map((r) => `Lớp ${r.subject || r.classes}: thiếu mã môn hoặc tên môn. Nhập trong tab Sổ đầu bài của lớp.`),
-    ...grading.filter((r) => !r.off && r.qty === null).map((r) => `${r.subject}: nhập số lượng bài ${r.what.toLowerCase()} (tính theo số nhóm).`),
-    ...grading.filter((r) => !r.off && r.part === 1 && !r.date).map((r) => `${r.subject}: chưa nhập ngày thi.`),
+    ...grading.filter((r) => !r.off && r.qty === null).map((r) => `${r.subject} ${r.classes}: nhập số lượng bài ${r.what.toLowerCase()} (tính theo số nhóm).`),
+    ...grading.filter((r) => !r.off && r.part === 1 && !r.date).map((r) => `${r.subject} ${r.classes}: chưa nhập ngày thi.`),
     ...teaching.filter((r) => !r.off && r.part >= 0 && r.planned !== r.actual).map((r) => `${r.subject} ${r.classes}: giờ thực tế (${r.actual}) khác giờ quy định (${r.planned}).`),
   ].filter((x, i, all) => all.indexOf(x) === i);
 
@@ -161,8 +161,8 @@ export function StatementView({ termKey, term, classes, edit }: { termKey: strin
             {teaching.map((r) => (
               <tr key={r.key}>
                 <td>{on(r)}</td><td>{r.code} {r.number}</td><td>{r.classes}</td><td>{r.subject}</td>
-                <td><KindSelect label={`Loại hình ${r.subject} ${r.classes}`} value={r.what} onChange={(v) => edit(r.classIds[0], (c) => void (c.kind = v || undefined))} /></td>
-                <td className="c"><input type="checkbox" aria-label={`2 người dạy ${r.subject} ${r.classes}`} checked={r.two} onChange={(e) => edit(r.classIds[0], (c) => void (c.teachers = e.target.checked ? 2 : 1))} /></td>
+                <td><KindSelect label={`Loại hình ${r.subject} ${r.classes}`} value={r.what} onChange={(v) => edit(r.classId, (c) => void (c.kind = v || undefined))} /></td>
+                <td className="c"><input type="checkbox" aria-label={`2 người dạy ${r.subject} ${r.classes}`} checked={r.two} onChange={(e) => edit(r.classId, (c) => void (c.teachers = e.target.checked ? 2 : 1))} /></td>
                 <td>{number(r, "qty", "SLSV")}</td><td>{number(r, "planned", "Giờ quy định")}</td><td>{number(r, "actual", "Giờ thực tế")}</td>
               </tr>
             ))}
@@ -172,12 +172,12 @@ export function StatementView({ termKey, term, classes, edit }: { termKey: strin
       <h3>Khối lượng chấm bài (KL 06)</h3>
       <div className="tablebox">
         <table>
-          <thead><tr><th>Kê</th><th>Mã môn</th><th>Các lớp</th><th style={{ width: "40%" }}>Tên học phần</th><th>Nội dung chấm</th><th>Ngày thi</th><th>Số lượng</th></tr></thead>
+          <thead><tr><th>Kê</th><th>Mã môn</th><th>Lớp</th><th style={{ width: "40%" }}>Tên học phần</th><th>Nội dung chấm</th><th>Ngày thi</th><th>Số lượng</th></tr></thead>
           <tbody>
             {grading.map((r) => (
               <tr key={r.key}>
                 <td>{on(r)}</td><td>{r.code} {r.number}</td><td>{r.classes}</td><td>{r.subject}</td><td>{r.what}</td>
-                <td><input type="date" aria-label={`Ngày thi ${r.what} ${r.subject}`} disabled={r.off} value={r.date} onChange={(e) => setRow(r.key, { date: e.target.value })} /></td>
+                <td><input type="date" aria-label={`Ngày thi ${r.what} ${r.subject} ${r.classes}`} disabled={r.off} value={r.date} onChange={(e) => setRow(r.key, { date: e.target.value })} /></td>
                 <td>{number(r, "qty", "Số lượng")}</td>
               </tr>
             ))}

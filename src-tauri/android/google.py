@@ -10,7 +10,7 @@ from thu import APP, adb, find, label, nodes, shot, tap
 
 def listening():
     """Các cổng 127.0.0.1 mà ứng dụng đang chờ."""
-    uid = re.search(r"userId=(\d+)", adb("shell", "dumpsys", "package", APP))[1]
+    uid = re.search(r"(?:userId|appId)=(\d+)", adb("shell", "dumpsys", "package", APP))[1]
     out = adb("shell", "cat", "/proc/net/tcp", check=False) + adb("shell", "cat", "/proc/net/tcp6", check=False)
     rows = [x.split() for x in out.splitlines()]
     return [int(x[1].split(":")[1], 16) for x in rows if len(x) > 7 and x[3] == "0A" and x[7] == uid]
@@ -62,17 +62,28 @@ def main():
     small("google")
     ports = listening()
     print("cổng đang chờ:", ports)
+    # Người dùng chuyển qua vài ứng dụng để lấy mã xác minh; Android cho ứng dụng nền ngủ sau 2 giây thay vì 10 phút.
+    adb("shell", "device_config", "put", "activity_manager", "freeze_debounce_timeout", "2000", check=False)
+    for a in ("android.settings.SETTINGS", "android.settings.WIFI_SETTINGS"):
+        adb("shell", "am", "start", "-a", a, check=False)
+        time.sleep(3)
+    for pkg in ("com.google.android.apps.messaging", "com.google.android.dialer", "com.google.android.contacts", "com.android.chrome"):
+        adb("shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1", check=False)
+        time.sleep(4)
     ok = bool(ports)
-    for wait in (5, 30, 30):
+    for wait in (1, 15):
         time.sleep(wait)
-        state = [x.strip()[:140] for x in adb("shell", "dumpsys", "activity", "processes", APP).splitlines() if "rozen" in x or "oom adj" in x or "curAdj" in x][:4]
+        pid = adb("shell", "pidof", APP, check=False).strip()
+        state = [adb("shell", "cat", f"/proc/{pid}/oom_score_adj", check=False).strip()]
+        state += [x.strip()[:120] for x in adb("shell", "dumpsys", "activity", "processes", APP).splitlines() if "isFrozen" in x][:2]
         try:
             r = ask(ports[0]) if ports else ("không có cổng", 0)
         except OSError as e:
             r = (repr(e), 0)
-        print(f"sau thêm {wait}s: {r} {state}", flush=True)
+        print(f"trả lời trình duyệt: {r}, mức ưu tiên và đóng băng: {state}", flush=True)
         ok = ok and r[0].startswith("HTTP")
-    print(adb("logcat", "-d", check=False).count("\n"), [x[:200] for x in adb("logcat", "-d", check=False).splitlines() if re.search(r"freez|froze", x) and APP in x][:5])
+    print("dịch vụ:", [x.strip()[:160] for x in adb("shell", "dumpsys", "activity", "services", APP).splitlines() if "ServiceRecord" in x or "isForeground" in x][:4])
+    print("nhật ký:", [x[:200] for x in adb("logcat", "-d", check=False).splitlines() if re.search(r"freez|froze", x) and APP in x][:5])
     if not ok:
         raise SystemExit("KHÔNG ĐẠT: ứng dụng không trả lời trình duyệt")
     print("ĐẠT: ứng dụng vẫn trả lời khi trình duyệt đang mở")

@@ -191,7 +191,7 @@ export function CloudDialog({ onClose, onOpen }: { onClose: () => void; onOpen: 
       <div className="stack">
         {waiting && (
           <div className="note row">
-            <span className="grow">Đang chờ bạn làm xong trong trình duyệt…{android && " Xong thì quay lại ứng dụng này."}</span>
+            <span className="grow">Đang chờ bạn làm xong trong trình duyệt…{android && " Xong thì bấm “Quay lại ứng dụng” trên trang đó."}</span>
             <button onClick={() => void api.google.cancel()}>Huỷ</button>
           </div>
         )}

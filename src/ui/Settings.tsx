@@ -7,9 +7,11 @@ import type { ViewProps } from "./App";
 import { ShareCard, useCloud } from "./cloud";
 import { ColumnsEditor } from "./ColumnsEditor";
 import { Field, NumInput, TextInput, useUi } from "./kit";
+import { TakeConfigDialog } from "./TakeConfig";
 
-export function SettingsView({ c, update, onDelete }: ViewProps & { onDelete: () => void }) {
+export function SettingsView({ c, update, classes, onDelete }: ViewProps & { classes: ClassRoom[]; onDelete: () => void }) {
   const ui = useUi();
+  const [taking, setTaking] = useState(false);
   const r = c.rules;
   const link = useCloud().syncer?.links.get(c.id);
   const guest = !!link?.fileId && !link.owned;
@@ -26,6 +28,12 @@ export function SettingsView({ c, update, onDelete }: ViewProps & { onDelete: ()
       <div className="settings">
         <ShareCard c={c} />
         <fieldset disabled={guest}>
+        {classes.length > 1 && (
+          <div className="card row">
+            <span className="grow"><b>Dùng lại thiết lập của lớp khác</b><br /><small>Lấy cột điểm, quy định chuyên cần và điểm cộng, khỏi nhập lại.</small></span>
+            <button onClick={() => setTaking(true)}>Lấy từ lớp khác…</button>
+          </div>
+        )}
         <div className="card">
           <ColumnsEditor
             columns={c.columns}
@@ -101,6 +109,7 @@ export function SettingsView({ c, update, onDelete }: ViewProps & { onDelete: ()
         </fieldset>
         <Backups c={c} update={update} />
         <button onClick={onDelete}>Xoá lớp này…</button>
+        {taking && <TakeConfigDialog c={c} update={update} classes={classes} onClose={() => setTaking(false)} />}
       </div>
     </div>
   );

@@ -83,7 +83,7 @@ export interface Row {
   key: string;
   /** Phần của phiếu: 0..2 trong KL 05, 0..1 trong KL 06. */
   part: number;
-  classIds: string[];
+  classId: string;
   code: string;
   number: string;
   classes: string;
@@ -104,49 +104,41 @@ export interface Membership {
   owner: boolean;
 }
 
+/** Mỗi lớp là một dòng riêng ở cả hai phiếu, kể cả khi nhiều lớp cùng học một môn. */
 export function buildRows(classes: ClassRoom[], edits: TermInfo["rows"], member: (c: ClassRoom) => Membership) {
   const teaching: Row[] = [];
   const grading: Row[] = [];
   const sum = (c: ClassRoom, taken: boolean) => c.sessions.reduce((t, s) => (taken && !s.taken ? t : t + hoursOf(s).length), 0);
-  const groups = new Map<string, { row: Row; c: ClassRoom }[]>();
   for (const c of classes) {
     const h = defaultHeader(c, "");
     const [code = "", number = ""] = h.subjectCode.trim().split(/\s+/);
     const m = member(c);
     const e = edits[`t:${c.id}`] ?? {};
     const row: Row = {
-      key: `t:${c.id}`, part: groupOf(c.kind), classIds: [c.id], code, number, classes: h.classCode, subject: h.subject || c.name, what: c.kind ?? "",
+      key: `t:${c.id}`, part: groupOf(c.kind), classId: c.id, code, number, classes: h.classCode, subject: h.subject || c.name, what: c.kind ?? "",
       qty: e.qty ?? myShare(c, c.students.filter((s) => s.status === "active").length, m.two, m.owner),
       planned: e.planned ?? sum(c, false), actual: e.actual ?? sum(c, true), date: "", off: !!e.off, two: m.two,
     };
     teaching.push(row);
-    const id = plain(`${code} ${number}`) || c.id;
-    groups.set(id, [...(groups.get(id) ?? []), { row, c }]);
-  }
-  const order = (a: Row, b: Row) => a.part - b.part || `${a.code} ${a.number} ${a.classes}`.localeCompare(`${b.code} ${b.number} ${b.classes}`, "vi", { numeric: true });
-  teaching.sort(order);
-
-  for (const [id, all] of groups) {
-    all.sort((a, b) => order(a.row, b.row));
-    const make = (key: string, part: number, what: string, use: typeof all, qty: number | null, off: boolean) => {
-      const e = edits[key] ?? {};
-      const f = use[0].row;
+    const add = (type: string, part: number, what: string, qty: number | null, off: boolean) => {
+      const mine = edits[`${type}:${c.id}`] ?? {};
+      // Đến bản 1.0.2 các lớp cùng môn là một dòng. Ngày thi và dấu chọn đã nhập khi đó vẫn dùng; số lượng thì không, vì là số gộp.
+      const subject = plain(`${code} ${number}`);
+      const old = edits[type === "f" ? `f:${subject}` : `g:${subject}:${type.slice(2)}`] ?? {};
       grading.push({
-        key, part, what, classIds: use.map((x) => x.c.id), code: f.code, number: f.number, subject: f.subject,
-        classes: use.map((x) => x.row.classes).filter(Boolean).join(","),
-        qty: e.qty ?? qty, planned: 0, actual: 0, date: e.date ?? "", off: e.off ?? off, two: use.some((x) => x.row.two),
+        ...row, key: `${type}:${c.id}`, part, what, qty: mine.qty ?? qty, planned: 0, actual: 0,
+        date: mine.date ?? old.date ?? "", off: mine.off ?? old.off ?? off,
       });
     };
-    const total = (use: typeof all, times: (c: ClassRoom) => number) => use.reduce((t, x) => t + (x.row.qty ?? 0) * times(x.c), 0);
+    const counts = gradingCounts(c);
     for (const g of Object.keys(GRADING) as Grading[]) {
-      const use = all.filter((x) => gradingCounts(x.c)[g]);
-      // Bài nhóm tính theo số nhóm, ứng dụng không biết có bao nhiêu nhóm.
-      if (use.length) make(`g:${id}:${g}`, 0, GRADING[g], use, g === "team" ? null : total(use, (c) => gradingCounts(c)[g]!), false);
+      // Bài nhóm tính theo số nhóm, người dạy tự nhập.
+      if (counts[g]) add(`g:${g}`, 0, GRADING[g], g === "team" ? null : (row.qty ?? 0) * counts[g]!, false);
     }
-    make(`f:${id}`, 1, "Kết thúc học phần", all, total(all, () => 1), all.every((x) => x.row.part === PROJECT));
+    add("f", 1, "Kết thúc học phần", row.qty, row.part === PROJECT);
   }
-  grading.sort(order);
-  return { teaching, grading };
+  const order = (a: Row, b: Row) => a.part - b.part || `${a.code} ${a.number} ${a.classes}`.localeCompare(`${b.code} ${b.number} ${b.classes}`, "vi", { numeric: true });
+  return { teaching: teaching.sort(order), grading: grading.sort(order) };
 }
 
 type Label = keyof Teacher;

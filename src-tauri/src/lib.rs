@@ -309,7 +309,8 @@ pub fn run() {
             }
             #[cfg(target_os = "android")]
             if let tauri::RunEvent::Opened { urls } = _event {
-                open_files(_app, urls.iter().map(|u| PathBuf::from(u.as_str())));
+                // Bỏ qua liên kết của nút "Quay lại ứng dụng" trên trang đăng nhập.
+                open_files(_app, urls.iter().filter(|u| u.scheme() == "content").map(|u| PathBuf::from(u.as_str())));
             }
         });
 }
