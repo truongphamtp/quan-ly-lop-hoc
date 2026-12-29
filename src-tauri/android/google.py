@@ -3,7 +3,7 @@ import re
 import socket
 import time
 
-from thu import APP, adb, label, nodes, shot, tap
+from thu import APP, adb, find, label, nodes, shot, tap
 
 
 def listening():
@@ -35,7 +35,15 @@ def main():
         tap("^Wait$")
         time.sleep(5)
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-    tap("^Đăng nhập Google")
+    for i in range(3):
+        n = find("^Đăng nhập Google")
+        time.sleep(4)
+        print("bấm lần", i + 1, n.get("bounds"), adb("shell", "wm", "size").strip(), flush=True)
+        tap("^Đăng nhập Google")
+        time.sleep(3)
+        shot(f"google-bam-{i + 1}")
+        if any("bằng Google" in label(n) for n in nodes()):
+            break
     tap("^Đăng nhập( bằng)? Google$|^Đăng nhập$")
     time.sleep(8)
     print("màn hình trên cùng:", [x.strip()[:160] for x in adb("shell", "dumpsys", "activity", "activities").splitlines() if "ResumedActivity" in x][:2])

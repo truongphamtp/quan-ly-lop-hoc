@@ -26,3 +26,6 @@ jobs:
           disk-size: 4096M
           disable-animations: true
           script: adb install ra/*.apk && python3 src-tauri/android/google.py
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: anh, path: anh }
