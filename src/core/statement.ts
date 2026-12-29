@@ -94,10 +94,16 @@ export interface Row {
   qty: number | null;
   planned: number;
   actual: number;
+  /** Số giờ theo lịch học, trước khi lấy tròn. */
+  scheduled: number;
   date: string;
   off: boolean;
   two: boolean;
 }
+
+/** Quy định chung của trường: học phần 15, 30 hoặc 45 giờ. Lấy mức gần nhất với số giờ trong lịch, đúng giữa thì lấy mức cao. */
+const HOURS = [15, 30, 45];
+export const nearHours = (n: number) => (n > 0 ? HOURS.reduce((a, b) => (Math.abs(b - n) <= Math.abs(a - n) ? b : a)) : 0);
 
 export interface Membership {
   two: boolean;
@@ -108,16 +114,18 @@ export interface Membership {
 export function buildRows(classes: ClassRoom[], edits: TermInfo["rows"], member: (c: ClassRoom) => Membership) {
   const teaching: Row[] = [];
   const grading: Row[] = [];
-  const sum = (c: ClassRoom, taken: boolean) => c.sessions.reduce((t, s) => (taken && !s.taken ? t : t + hoursOf(s).length), 0);
   for (const c of classes) {
     const h = defaultHeader(c, "");
     const [code = "", number = ""] = h.subjectCode.trim().split(/\s+/);
     const m = member(c);
     const e = edits[`t:${c.id}`] ?? {};
+    const scheduled = c.sessions.reduce((t, s) => t + hoursOf(s).length, 0);
+    const planned = e.planned ?? nearHours(scheduled);
     const row: Row = {
       key: `t:${c.id}`, part: groupOf(c.kind), classId: c.id, code, number, classes: h.classCode, subject: h.subject || c.name, what: c.kind ?? "",
       qty: e.qty ?? myShare(c, c.students.filter((s) => s.status === "active").length, m.two, m.owner),
-      planned: e.planned ?? sum(c, false), actual: e.actual ?? sum(c, true), date: "", off: !!e.off, two: m.two,
+      // Giờ thực tế thường bằng giờ quy định; khác nhau thì người dạy tự sửa.
+      planned, actual: e.actual ?? planned, scheduled, date: "", off: !!e.off, two: m.two,
     };
     teaching.push(row);
     const add = (type: string, part: number, what: string, qty: number | null, off: boolean) => {
@@ -225,31 +233,31 @@ const day = (s: string, like: string): PageCells[string] => {
   return Number.isFinite(number) ? { number, like } : s;
 };
 
-export function fillForm(f: FormLayout, rows: Row[], t: Teacher, term: TermInfo, sums: Field[]): PageCells[] {
-  const used = rows.filter((r) => !r.off && r.part >= 0);
-  const pages: PageCells[] = [];
-  const bySection = f.sections.map((_, i) => used.filter((r) => r.part === i));
-  const count = Math.max(1, ...f.sections.map((s, i) => Math.ceil(bySection[i].length / s.rows.length)));
-  for (let p = 0; p < count; p++) {
-    const page: PageCells = { [f.term!.ref]: `(Học kỳ ${term.semester}, Năm học ${term.year})` };
-    for (const [k, ref] of Object.entries(f.info) as [Label, string][]) page[ref] = cell(t[k].trim());
-    f.sections.forEach((s, i) => {
-      const mine = bySection[i].slice(p * s.rows.length, (p + 1) * s.rows.length);
-      s.rows.forEach((r, j) => {
-        const x = mine[j];
-        for (const [k, c] of Object.entries(s.cols) as [Field, number][]) {
-          const ref = cellRef(r, c);
-          if (!x) page[ref] = "";
-          else if (k === "date") page[ref] = x.date ? day(x.date, cellRef(s.rows[0], c)) : "";
-          else page[ref] = typeof x[k] === "number" ? (x[k] as number) : cell(String(x[k] ?? ""));
-        }
-      });
-      for (const k of sums) {
-        const total = mine.reduce((n, x) => n + Number(x[k] ?? 0), 0);
-        page[cellRef(s.sumRow, s.cols[k]!)] = total || "";
-      }
-    });
-    pages.push(page);
-  }
-  return pages;
+/** Nội dung một phiếu. Phần ghi file tự thêm bớt dòng của từng mục để phiếu in vừa một trang A4. */
+export interface FormJob {
+  sheet: string;
+  cells: PageCells;
+  sections: { first: number; last: number; total: number; rows: Record<string, PageCells[string]>[]; sums: string[] }[];
+}
+
+export function fillForm(f: FormLayout, rows: Row[], t: Teacher, term: TermInfo, sums: Field[]): FormJob {
+  const cells: PageCells = { [f.term!.ref]: `(Học kỳ ${term.semester}, Năm học ${term.year})` };
+  for (const [k, ref] of Object.entries(f.info) as [Label, string][]) cells[ref] = cell(t[k].trim());
+  const column = (c: number) => cellRef(0, c).replace(/\d+$/, "");
+  return {
+    sheet: f.sheet,
+    cells,
+    sections: f.sections.map((s, i) => ({
+      first: s.rows[0] + 1,
+      last: s.rows[s.rows.length - 1] + 1,
+      total: s.sumRow + 1,
+      sums: sums.map((k) => column(s.cols[k]!)),
+      rows: rows.filter((r) => !r.off && r.part === i).map((x) =>
+        Object.fromEntries((Object.entries(s.cols) as [Field, number][]).map(([k, c]) => {
+          if (k === "date") return [column(c), x.date ? day(x.date, cellRef(s.rows[0], c)) : ""];
+          return [column(c), typeof x[k] === "number" ? (x[k] as number) : cell(String(x[k] ?? ""))];
+        })),
+      ),
+    })),
+  };
 }

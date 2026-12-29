@@ -71,7 +71,7 @@ export function GradesView({ c, update, startByGroup }: ViewProps & { startByGro
   if (!c.columns.length)
     return <div className="view"><div className="empty"><h2>Chưa có cột điểm</h2><p className="dim">Mỗi môn có các cột khác nhau. Thêm cột đầu tiên để bắt đầu nhập điểm.</p><button className="primary" onClick={() => setAdding(true)}>Thêm cột điểm</button></div>{addDialog}</div>;
 
-  const shareHead = (x: Input) => <th key={`${x.id}%`} className="n" title="Điểm của mỗi người = % này × điểm chung của nhóm"><small>% điểm<br />nhóm</small></th>;
+  const shareHead = (x: Input) => <th key={`${x.id}%`} className="n part" title="Điểm của mỗi người = % này × điểm chung của nhóm"><small>% điểm<br />nhóm</small></th>;
   let f = -1;
   const fieldIndex = new Map(fields.map((x) => [x.id, ++f]));
   return (
@@ -97,15 +97,15 @@ export function GradesView({ c, update, startByGroup }: ViewProps & { startByGro
               <tr>
                 <th className="n">STT</th><th className="pin">Họ tên</th>{grouped && <th>Nhóm</th>}<th>Mã sinh viên</th>
                 {c.columns.map((col) => [
-                  ...(col.kind === "average" ? col.parts.flatMap((p) => [p.byGroup && shareHead(p), <th key={p.id} className="n"><small>{p.name}{p.byGroup && <><br />theo nhóm</>}</small></th>]) : []),
+                  ...(col.kind === "average" ? col.parts.flatMap((p) => [p.byGroup && shareHead(p), <th key={p.id} className="n part"><small>{p.name}{p.byGroup && <><br />theo nhóm</>}</small></th>]) : []),
                   col.byGroup && shareHead(col),
-                  <th key={col.id} className="n">
+                  <th key={col.id} className="n key">
                     {col.name || "(chưa đặt tên)"}<br />
                     <small>{fmt(col.weight)}%{col.byGroup && " · theo nhóm"}{col.lock && <> · <button className="link" onClick={() => unlock(col)}>Đã xuất, mở khoá</button></>}</small>
                   </th>,
                 ])}
-                <th className="n">Điểm cộng<br /><small>cả kỳ</small></th>
-                <th className="n">Tổng<br /><small>tạm tính</small></th>
+                <th className="n part">Điểm cộng<br /><small>cả kỳ</small></th>
+                <th className="n key">Tổng<br /><small>tạm tính</small></th>
               </tr>
             </thead>
             <tbody>
@@ -137,7 +137,7 @@ export function GradesView({ c, update, startByGroup }: ViewProps & { startByGro
                         const free = canShare(c, f.id, s);
                         const why = !s.group ? "Chưa có nhóm" : own ? (free ? "Đang dùng điểm riêng. Nhập % để theo điểm nhóm." : "Đang dùng điểm riêng, nhóm chưa có điểm.") : undefined;
                         return (
-                          <td key={`${f.id}%`} className="n" title={why}>
+                          <td key={`${f.id}%`} className="n part" title={why}>
                             <NumInput
                               percent cell={`${row}:${fieldIndex.get(`${f.id}%`)}`}
                               label={`% điểm nhóm ${label}, ${s.last} ${s.first}`}
@@ -156,21 +156,21 @@ export function GradesView({ c, update, startByGroup }: ViewProps & { startByGro
                       );
                       if (col.kind === "average")
                         return [
-                          ...col.parts.flatMap((p) => [share(p, p.name), <td key={p.id} className="n">{input(p, p.name)}</td>]),
-                          <td key={col.id} className="n">{x.gain > 0 && <small className="plus">+{fmt(x.gain)} </small>}{result}</td>,
+                          ...col.parts.flatMap((p) => [share(p, p.name), <td key={p.id} className="n part">{input(p, p.name)}</td>]),
+                          <td key={col.id} className="n key">{x.gain > 0 && <small className="plus">+{fmt(x.gain)} </small>}{result}</td>,
                         ];
-                      if (col.kind === "attendance") return <td key={col.id} className="n">{x.gain > 0 && <small className="plus">+{fmt(x.gain)} </small>}{result}</td>;
+                      if (col.kind === "attendance") return <td key={col.id} className="n key">{x.gain > 0 && <small className="plus">+{fmt(x.gain)} </small>}{result}</td>;
                       // Hiện cả điểm sau cùng khi nó khác số đã nhập: có điểm cộng, hoặc do làm tròn.
                       return [
                         share(col, col.name),
-                        <td key={col.id} className="n">
+                        <td key={col.id} className="n key">
                           {input(col, col.name)}
                           {(x.gain > 0 || x.recalculated !== null || x.final !== x.base) && <> <small className="plus">{x.gain > 0 && `+${fmt(x.gain)} `}=</small> {result}</>}
                         </td>,
                       ];
                     })}
-                    <td className="n">{fmt(r.bonusTotal)}{r.bonusLeft > 0 && <><br /><small>dư {fmt(r.bonusLeft)}</small></>}</td>
-                    <td className={"n" + (r.complete ? " final" : " dim")}>{fmt(r.total)}</td>
+                    <td className="n part">{fmt(r.bonusTotal)}{r.bonusLeft > 0 && <><br /><small>dư {fmt(r.bonusLeft)}</small></>}</td>
+                    <td className={"n key" + (r.complete ? "" : " dim")}>{fmt(r.total)}</td>
                   </tr>
                 );
               })}

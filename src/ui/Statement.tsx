@@ -74,6 +74,7 @@ export function StatementView({ termKey, term, classes, edit }: { termKey: strin
     ...used.filter((r) => !r.code || !r.number || !r.subject).map((r) => `Lớp ${r.subject || r.classes}: thiếu mã môn hoặc tên môn. Nhập trong tab Sổ đầu bài của lớp.`),
     ...grading.filter((r) => !r.off && r.qty === null).map((r) => `${r.subject} ${r.classes}: nhập số lượng bài ${r.what.toLowerCase()} (tính theo số nhóm).`),
     ...grading.filter((r) => !r.off && r.part === 1 && !r.date).map((r) => `${r.subject} ${r.classes}: chưa nhập ngày thi.`),
+    ...teaching.filter((r) => !r.off && r.part >= 0 && info.rows[r.key]?.planned === undefined && Math.abs(r.scheduled - r.planned) > 7.5).map((r) => `${r.subject} ${r.classes}: lịch có ${r.scheduled} giờ nhưng giờ quy định đang lấy ${r.planned}. Sửa lại nếu không đúng.`),
     ...teaching.filter((r) => !r.off && r.part >= 0 && r.planned !== r.actual).map((r) => `${r.subject} ${r.classes}: giờ thực tế (${r.actual}) khác giờ quy định (${r.planned}).`),
   ].filter((x, i, all) => all.indexOf(x) === i);
 
@@ -84,8 +85,8 @@ export function StatementView({ termKey, term, classes, edit }: { termKey: strin
     try {
       const p = await api.saveForm("statement", `Phieu_ke_${(term || "hoc_ky").replace(/[\s/\\:]+/g, "_")}.xlsx`, [
         // Mẫu KL 05 ghi họ tên bằng chữ in hoa.
-        { sheet: forms.teaching.sheet, pages: fillForm(forms.teaching, teaching, { ...profile, lecturer: profile.lecturer.toUpperCase() }, info, []) },
-        { sheet: forms.grading.sheet, pages: fillForm(forms.grading, grading, profile, info, ["qty"]) },
+        fillForm(forms.teaching, teaching, { ...profile, lecturer: profile.lecturer.toUpperCase() }, info, []),
+        fillForm(forms.grading, grading, profile, info, ["qty"]),
       ]);
       if (p) {
         ui.toast("Đã lưu phiếu kê.");
@@ -169,6 +170,7 @@ export function StatementView({ termKey, term, classes, edit }: { termKey: strin
           </tbody>
         </table>
       </div>
+      <small>Giờ quy định lấy mức 15, 30 hoặc 45 gần nhất với số giờ trong lịch. Giờ thực tế bằng giờ quy định, lớp nào khác thì sửa ngay trong bảng.</small>
       <h3>Khối lượng chấm bài (KL 06)</h3>
       <div className="tablebox">
         <table>

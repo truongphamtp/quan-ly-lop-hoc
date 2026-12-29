@@ -1,6 +1,25 @@
 //! Đọc file .xls/.xlsx thành lưới ô đơn giản và ghi lưới ô ra .xlsx.
 mod fill;
+mod fit;
 pub use fill::{fill, Page};
+pub use fit::{fit, Section};
+
+/// Nội dung điền vào một trang tính của mẫu.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+pub enum Job {
+    /// Mỗi trang một trang tính giống hệt mẫu.
+    Pages { sheet: String, pages: Vec<Page> },
+    /// Một trang tính in vừa một trang giấy, số dòng của từng mục tự co giãn.
+    Fit { sheet: String, cells: Page, sections: Vec<Section> },
+}
+
+pub fn run(template: Vec<u8>, jobs: &[Job]) -> Result<Vec<u8>, String> {
+    jobs.iter().try_fold(template, |data, j| match j {
+        Job::Pages { sheet, pages } => fill(&data, sheet, pages),
+        Job::Fit { sheet, cells, sections } => fit(&data, sheet, cells, sections),
+    })
+}
 
 use calamine::{open_workbook_auto_from_rs, Data, Reader};
 use rust_xlsxwriter::{Format, Workbook};

@@ -157,20 +157,11 @@ fn save_profile(store: State<Store>, json: String) -> Result<(), String> {
     store.set_profile(&json)
 }
 
-#[derive(Deserialize)]
-struct Filled {
-    sheet: String,
-    pages: Vec<sheet::Page>,
-}
-
 /// Điền vào mẫu đang dùng rồi hỏi chỗ lưu.
 #[tauri::command]
-async fn save_form(app: AppHandle, form: Form, name: String, sheets: Vec<Filled>) -> Result<Option<String>, String> {
+async fn save_form(app: AppHandle, form: Form, name: String, sheets: Vec<sheet::Job>) -> Result<Option<String>, String> {
     let own = app.state::<Store>().template(form)?;
-    let mut data = own.unwrap_or_else(|| built_in(form).to_vec());
-    for f in &sheets {
-        data = sheet::fill(&data, &f.sheet, &f.pages)?;
-    }
+    let data = sheet::run(own.unwrap_or_else(|| built_in(form).to_vec()), &sheets)?;
     save_as(&app, &name, &data)
 }
 

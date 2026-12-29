@@ -85,6 +85,11 @@ th { position: sticky; top: 0; z-index: 2; background: var(--side); text-align: 
 td { padding: 4px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
 td.c, th.c { text-align: center; }
+/* Bảng điểm: cột điểm chính đậm; cột %, bài thành phần, điểm cộng nhạt hơn. */
+th.key { font-weight: 700; } td.key, td.key input.num { font-weight: 700; }
+th.part { font-weight: 400; color: var(--dim); } td.part, td.part input.num { font-weight: 400; color: var(--dim); }
+td.part input.num:focus { color: var(--text); }
+td.key .final { font-weight: 700; } td.key .plus { font-weight: 400; }
 .id { font-variant-numeric: tabular-nums; -webkit-user-select: text; user-select: text; }
 tbody tr:hover td { background: var(--bg); }
 .tablebox { border: 1px solid var(--line); border-radius: 8px; overflow: auto; }

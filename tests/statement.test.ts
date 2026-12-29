@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createClass, defaultRules, makeColumn } from "../src/core/classroom";
-import { buildRows, fillForm, gradingCounts, gradingOf, guessTerm, myShare, readForms, type Teacher } from "../src/core/statement";
+import { buildRows, fillForm, gradingCounts, gradingOf, guessTerm, myShare, nearHours, readForms, type Teacher } from "../src/core/statement";
 import type { Column, Sheet } from "../src/core/types";
 
 const cls = (code: string, n: number, kind = "LEC", columns: Column[] = [], name = "Nghiệp vụ xuất nhập khẩu") => {
@@ -40,13 +40,22 @@ describe("phiếu kê khối lượng", () => {
     expect(myShare(cls("X1", 1), 120, true, true)).toBe(60);
   });
 
+  it("giờ quy định lấy mức gần nhất, giờ thực tế theo giờ quy định", () => {
+    expect([0, 4, 22, 22.5, 28, 37, 38, 60].map(nearHours)).toEqual([0, 15, 15, 30, 30, 30, 45, 45]);
+    const c = cls("IB404SA", 5);
+    const hours = (e: object) => buildRows([c], { [`t:${c.id}`]: e }, alone).teaching.map((r) => [r.planned, r.actual, r.scheduled])[0];
+    expect(hours({})).toEqual([15, 15, 6]);
+    expect(hours({ planned: 30 })).toEqual([30, 30, 6]);
+    expect(hours({ planned: 30, actual: 28 })).toEqual([30, 28, 6]);
+  });
+
   it("mỗi lớp một dòng ở cả hai phiếu, tôn trọng chỗ sửa tay", () => {
     const test = [makeColumn("Kiểm tra thường kỳ", 10)];
     const classes = [cls("IB404SG", 58), cls("IB404SA", 35, "LEC", test), cls("IB404SC", 61, "LEC", test), cls("MGT396SC", 50, "PRJ", [], "Tranh tài giải pháp"), cls("ABC", 5, "")];
     const id = classes[1].id;
     const { teaching, grading } = buildRows(classes, { [`t:${id}`]: { qty: 34 }, "f:ib 404": { date: "2026-07-21", qty: 999 }, [`f:${classes[2].id}`]: { date: "2026-07-22", qty: 60 }, "g:ib 404:test": { off: true }, [`g:test:${id}`]: { off: false } }, alone);
     expect(teaching.map((r) => [r.part, r.code, r.number, r.classes, r.qty, r.planned, r.actual])).toEqual([
-      [-1, "", "", "", 5, 6, 4], [0, "IB", "404", "SA", 34, 6, 4], [0, "IB", "404", "SC", 61, 6, 4], [0, "IB", "404", "SG", 58, 6, 4], [2, "MGT", "396", "SC", 50, 6, 4],
+      [-1, "", "", "", 5, 15, 15], [0, "IB", "404", "SA", 34, 15, 15], [0, "IB", "404", "SC", 61, 15, 15], [0, "IB", "404", "SG", 58, 15, 15], [2, "MGT", "396", "SC", 50, 15, 15],
     ]);
     const ib = grading.filter((r) => r.code === "IB");
     expect(ib.map((r) => [r.part, r.what, r.classes, r.qty, r.date, r.off])).toEqual([
@@ -56,29 +65,33 @@ describe("phiếu kê khối lượng", () => {
     expect(grading.find((r) => r.code === "MGT")).toMatchObject({ off: true });
   });
 
-  it.skipIf(!existsSync("src-tauri/target/debug/sheet"))("điền đúng ô của mẫu trường, thêm trang khi hết hàng", () => {
+  it.skipIf(!existsSync("src-tauri/target/debug/sheet"))("điền đúng ô của mẫu trường, thêm dòng khi hết hàng", () => {
     const sheets = JSON.parse(execFileSync("src-tauri/target/debug/sheet", ["read-all"], { input: readFileSync("src-tauri/templates/phieu-ke.xlsx") }).toString()) as Sheet[];
     const f = readForms(sheets);
     const t: Teacher = { lecturer: "Nguyễn A", gvCode: "123", degree: "Thạc sĩ", position: "Giảng viên", phone: "0900", contract: "Cơ hữu", school: "KT", faculty: "QTKD" };
     const many = Array.from({ length: 9 }, (_, i) => cls(`IB404S${i}`, 10 + i));
     const { teaching, grading } = buildRows([...many, cls("MGT396SC", 50, "PRJ")], { "f:ib 404": { date: "2026-07-21" } }, alone);
     const term = { semester: "Hè", year: "2025-2026", rows: {} };
-    const [a, b, ...rest] = fillForm(f.teaching, teaching, t, term, []);
-    expect(rest).toEqual([]);
-    expect(a).toMatchObject({ A5: "(Học kỳ Hè, Năm học 2025-2026)", C2: "KT", C3: "QTKD", D6: 123, L6: "Thạc sĩ", D7: "Nguyễn A", L7: "0900", D8: "Giảng viên", L8: "Cơ hữu", A13: "IB", B13: 404, C13: "S0", E13: "LEC", F13: 10, G13: 6, H13: 4, A33: "MGT", E33: "PRJ", F33: 50, A25: "" });
-    expect(b).toMatchObject({ C13: "S8", A14: "", A33: "" });
-    expect(Object.keys(a).filter((k) => /^[I-P](1[3-9]|2\d|3\d)$/.test(k))).toEqual([]);
-    const [g] = fillForm(f.grading, grading, t, term, ["qty"]);
-    expect(g).toMatchObject({ C2: "KT", D8: 123, I8: "Thạc sĩ", D9: "Nguyễn A", I9: "0900", D10: "Giảng viên", I10: "Cơ hữu", A31: "IB", C31: "S0", E31: "Kết thúc học phần", F31: { number: 46224, like: "F31" }, G31: 10, C39: "S8", G39: 18, G44: 126, G26: "", A15: "", A40: "" });
-    const [typed] = fillForm(f.grading, grading.map((r) => ({ ...r, date: "21/7/2026" })), t, term, []);
-    expect(typed.F31).toEqual({ number: 46224, like: "F31" });
+    const kl05 = fillForm(f.teaching, teaching, t, term, []);
+    expect(kl05.cells).toMatchObject({ A5: "(Học kỳ Hè, Năm học 2025-2026)", C2: "KT", C3: "QTKD", D6: 123, L6: "Thạc sĩ", D7: "Nguyễn A", L7: "0900", D8: "Giảng viên", L8: "Cơ hữu" });
+    expect(kl05.sections.map((s) => [s.first, s.last, s.total, s.rows.length])).toEqual([[13, 20, 21, 9], [25, 28, 29, 0], [33, 36, 37, 1]]);
+    expect(kl05.sections[0].rows[0]).toEqual({ A: "IB", B: 404, C: "S0", D: expect.any(String), E: "LEC", F: 10, G: 15, H: 15 });
+    const kl06 = fillForm(f.grading, grading, t, term, ["qty"]);
+    expect(kl06.cells).toMatchObject({ C2: "KT", D8: 123, I8: "Thạc sĩ", D9: "Nguyễn A", I9: "0900", D10: "Giảng viên", I10: "Cơ hữu" });
+    expect(kl06.sections[1]).toMatchObject({ first: 31, last: 43, total: 44, sums: ["G"] });
+    expect(kl06.sections[1].rows[0]).toMatchObject({ A: "IB", C: "S0", E: "Kết thúc học phần", F: { number: 46224, like: "F31" }, G: 10 });
+    const typed = fillForm(f.grading, grading.map((r) => ({ ...r, date: "21/7/2026" })), t, term, []);
+    expect(typed.sections[1].rows[0].F).toEqual({ number: 46224, like: "F31" });
 
-    // Ghi thật ra file rồi đọc lại: trang thừa là một trang tính nữa, trang kia không bị ảnh hưởng.
-    const jobs = [{ sheet: f.teaching.sheet, pages: [a, b] }, { sheet: f.grading.sheet, pages: [g] }];
-    const out = execFileSync("src-tauri/target/debug/sheet", ["fill", "src-tauri/templates/phieu-ke.xlsx"], { input: JSON.stringify(jobs) });
+    // Ghi thật ra file rồi đọc lại: mỗi phiếu vẫn là một trang tính, dòng thêm vào nằm trong đúng mục.
+    const out = execFileSync("src-tauri/target/debug/sheet", ["fill", "src-tauri/templates/phieu-ke.xlsx"], { input: JSON.stringify([kl05, kl06]) });
     const back = JSON.parse(execFileSync("src-tauri/target/debug/sheet", ["read-all"], { input: out }).toString()) as Sheet[];
-    expect(back.map((s) => [s.name, s.rows[12][2] ?? null])).toEqual([["Chấm bài", null], ["Khối lượng GV", "S0"], ["Khối lượng GV (2)", "S8"]]);
-    expect(readForms(back).teaching.found).toMatchObject({ lecturer: "Nguyễn A", gvCode: "123", school: "KT", contract: "Cơ hữu" });
+    expect(back.map((s) => s.name)).toEqual(["Chấm bài", "Khối lượng GV"]);
+    expect(back[1].rows.slice(12, 21).map((r) => r[2])).toEqual(many.map((_, i) => `S${i}`));
+    const again = readForms(back);
+    expect(again.teaching.sections[2].rows.map((r) => back[1].rows[r][0]).filter(Boolean)).toEqual(["MGT"]);
+    expect(again.teaching.found).toMatchObject({ lecturer: "Nguyễn A", gvCode: "123", school: "KT", contract: "Cơ hữu" });
+    expect(back[0].rows[again.grading.sections[1].sumRow][6]).toBe(126);
     expect(() => readForms(sheets.slice(0, 1))).toThrow("hai phiếu");
   });
 });

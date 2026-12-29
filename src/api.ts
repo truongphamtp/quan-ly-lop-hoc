@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { DriveFile, Link } from "./core/engine";
 import type { PageCells } from "./core/logbook";
-import type { Teacher, TermInfo } from "./core/statement";
+import type { FormJob, Teacher, TermInfo } from "./core/statement";
 import type { ClassRoom, Sheet } from "./core/types";
 
 const inApp = "__TAURI_INTERNALS__" in window;
@@ -88,7 +88,7 @@ export async function readWorkbook(file: File): Promise<Sheet[]> {
   const buf = await file.arrayBuffer();
   return useDev ? dev("read-all", buf) : invoke("read_workbook", { bytes: Array.from(new Uint8Array(buf)) });
 }
-export async function saveForm(form: Form, name: string, sheets: { sheet: string; pages: PageCells[] }[]): Promise<string | null> {
+export async function saveForm(form: Form, name: string, sheets: ({ sheet: string; pages: PageCells[] } | FormJob)[]): Promise<string | null> {
   return useDev ? dev(`form/${form}`, JSON.stringify({ name, sheets })) : invoke("save_form", { form, name, sheets });
 }
 

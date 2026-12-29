@@ -16,50 +16,59 @@ pub enum Value {
     Like { number: f64, like: String },
     Text(String),
     Run { text: String, font: String, size: u32 },
+    /// Công thức kèm kết quả, để ứng dụng xem file không tự tính vẫn hiện số.
+    Formula { formula: String, number: f64 },
 }
 
 /// Các ô cần điền của một trang: "J5" → nội dung.
 pub type Page = BTreeMap<String, Value>;
 /// Định dạng của các ô được dùng làm mẫu.
 type Styles = BTreeMap<String, String>;
-type Parts = Vec<(String, Vec<u8>)>;
+pub type Parts = Vec<(String, Vec<u8>)>;
 
-fn bad(e: impl std::fmt::Display) -> String {
+pub fn bad(e: impl std::fmt::Display) -> String {
     format!("File mẫu không đúng chuẩn .xlsx: {e}")
 }
 
 /// "AB12" → (cột 28, hàng 12).
-fn split_ref(r: &str) -> Option<(u32, u32)> {
+pub fn split_ref(r: &str) -> Option<(u32, u32)> {
     let letters = r.chars().take_while(char::is_ascii_uppercase).count();
     let row = r[letters..].parse().ok()?;
     let col = r[..letters].bytes().fold(0, |n, b| n * 26 + u32::from(b - b'A') + 1);
     (col > 0).then_some((col, row))
 }
 
-fn attr(e: &BytesStart, name: &str) -> Option<String> {
+pub fn attr(e: &BytesStart, name: &str) -> Option<String> {
     value(&e.try_get_attribute(name).ok()??).ok()
 }
 
-fn value(a: &quick_xml::events::attributes::Attribute) -> Result<String, String> {
+pub fn value(a: &quick_xml::events::attributes::Attribute) -> Result<String, String> {
     let raw = std::str::from_utf8(&a.value).map_err(bad)?;
     quick_xml::escape::unescape(raw).map(|v| v.into_owned()).map_err(bad)
 }
 
 fn write_cell(w: &mut Writer<Vec<u8>>, r: &str, style: Option<&str>, value: &Value, styles: &Styles) -> Result<(), String> {
-    let number = |w: &mut Writer<Vec<u8>>, style: Option<&str>, n: f64| {
+    let number = |w: &mut Writer<Vec<u8>>, style: Option<&str>, n: f64, formula: Option<&str>| {
         let mut c = BytesStart::new("c");
         c.push_attribute(("r", r));
         if let Some(s) = style {
             c.push_attribute(("s", s));
         }
-        for e in [Event::Start(c), Event::Start(BytesStart::new("v")), Event::Text(BytesText::new(&n.to_string())), Event::End(BytesEnd::new("v")), Event::End(BytesEnd::new("c"))] {
+        w.write_event(Event::Start(c)).map_err(bad)?;
+        if let Some(f) = formula {
+            for e in [Event::Start(BytesStart::new("f")), Event::Text(BytesText::new(f)), Event::End(BytesEnd::new("f"))] {
+                w.write_event(e).map_err(bad)?;
+            }
+        }
+        for e in [Event::Start(BytesStart::new("v")), Event::Text(BytesText::new(&n.to_string())), Event::End(BytesEnd::new("v")), Event::End(BytesEnd::new("c"))] {
             w.write_event(e).map_err(bad)?;
         }
         Ok(())
     };
     let (text, run) = match value {
-        Value::Num(n) => return number(w, style, *n),
-        Value::Like { number: n, like } => return number(w, styles.get(like).map(String::as_str).or(style), *n),
+        Value::Num(n) => return number(w, style, *n, None),
+        Value::Like { number: n, like } => return number(w, styles.get(like).map(String::as_str).or(style), *n, None),
+        Value::Formula { formula, number: n } => return number(w, style, *n, Some(formula)),
         Value::Text(t) => (t, None),
         Value::Run { text, font, size } => (text, Some((font, size.to_string()))),
     };
@@ -95,7 +104,7 @@ fn write_cell(w: &mut Writer<Vec<u8>>, r: &str, style: Option<&str>, value: &Val
     Ok(())
 }
 
-fn patch_sheet(xml: &[u8], page: &Page, is_copy: bool) -> Result<Vec<u8>, String> {
+pub fn patch_sheet(xml: &[u8], page: &Page, is_copy: bool) -> Result<Vec<u8>, String> {
     let mut rows: BTreeMap<u32, BTreeMap<u32, (&str, &Value)>> = BTreeMap::new();
     for (r, text) in page {
         let (col, row) = split_ref(r).ok_or_else(|| format!("Tên ô không hợp lệ: {r}"))?;
@@ -184,11 +193,11 @@ fn find<'a>(parts: &'a Parts, name: &str) -> Result<&'a [u8], String> {
     parts.iter().find(|p| p.0 == name).map(|p| p.1.as_slice()).ok_or_else(|| bad(format!("thiếu {name}")))
 }
 
-fn find_text(parts: &Parts, name: &str) -> Result<String, String> {
+pub fn find_text(parts: &Parts, name: &str) -> Result<String, String> {
     String::from_utf8(find(parts, name)?.to_vec()).map_err(bad)
 }
 
-fn put(parts: &mut Parts, name: &str, data: Vec<u8>) {
+pub fn put(parts: &mut Parts, name: &str, data: Vec<u8>) {
     match parts.iter_mut().find(|p| p.0 == name) {
         Some(p) => p.1 = data,
         None => parts.push((name.into(), data)),
@@ -196,7 +205,7 @@ fn put(parts: &mut Parts, name: &str, data: Vec<u8>) {
 }
 
 /// Các phần tử tên `tag` cùng thuộc tính.
-fn elements(xml: &str, tag: &str) -> Result<Vec<BTreeMap<String, String>>, String> {
+pub fn elements(xml: &str, tag: &str) -> Result<Vec<BTreeMap<String, String>>, String> {
     let mut reader = Reader::from_str(xml);
     let mut out = Vec::new();
     loop {
@@ -296,10 +305,11 @@ fn quoted(name: &str) -> String {
     format!("'{}'", name.replace('\'', "''"))
 }
 
-pub fn fill(template: &[u8], sheet_name: &str, pages: &[Page]) -> Result<Vec<u8>, String> {
-    const BOOK: &str = "xl/workbook.xml";
-    const BOOK_RELS: &str = "xl/_rels/workbook.xml.rels";
-    let mut zip = ZipArchive::new(Cursor::new(template)).map_err(bad)?;
+pub const BOOK: &str = "xl/workbook.xml";
+const BOOK_RELS: &str = "xl/_rels/workbook.xml.rels";
+
+pub fn unzip(xlsx: &[u8]) -> Result<Parts, String> {
+    let mut zip = ZipArchive::new(Cursor::new(xlsx)).map_err(bad)?;
     let mut parts: Parts = Vec::new();
     for i in 0..zip.len() {
         let mut f = zip.by_index(i).map_err(bad)?;
@@ -309,21 +319,40 @@ pub fn fill(template: &[u8], sheet_name: &str, pages: &[Page]) -> Result<Vec<u8>
             parts.push((f.name().to_string(), data));
         }
     }
+    Ok(parts)
+}
 
-    let mut book = find_text(&parts, BOOK)?;
-    let mut rels = find_text(&parts, BOOK_RELS)?;
-    let sheets = elements(&book, "sheet")?;
+pub fn zip(parts: &Parts) -> Result<Vec<u8>, String> {
+    let mut out = ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, data) in parts {
+        out.start_file(name.as_str(), SimpleFileOptions::default()).map_err(bad)?;
+        out.write_all(data).map_err(bad)?;
+    }
+    out.finish().map(Cursor::into_inner).map_err(bad)
+}
+
+/// Đường dẫn và thứ tự của trang tính tên `sheet_name`.
+pub fn sheet_part(parts: &Parts, sheet_name: &str) -> Result<(String, usize), String> {
+    let sheets = elements(&find_text(parts, BOOK)?, "sheet")?;
     let index = sheets
         .iter()
         .position(|s| s.get("name").is_some_and(|n| n == sheet_name))
         .ok_or_else(|| bad(format!("không có trang tính {sheet_name}")))?;
     let rid = sheets[index].get("r:id").cloned().unwrap_or_default();
-    let target = elements(&rels, "Relationship")?
+    let target = elements(&find_text(parts, BOOK_RELS)?, "Relationship")?
         .into_iter()
         .find(|r| r.get("Id") == Some(&rid))
         .and_then(|r| r.get("Target").cloned())
         .ok_or_else(|| bad("thiếu liên kết tới trang tính"))?;
-    let sheet_part = resolve("xl", &target);
+    Ok((resolve("xl", &target), index))
+}
+
+pub fn fill(template: &[u8], sheet_name: &str, pages: &[Page]) -> Result<Vec<u8>, String> {
+    let mut parts = unzip(template)?;
+    let mut book = find_text(&parts, BOOK)?;
+    let mut rels = find_text(&parts, BOOK_RELS)?;
+    let sheets = elements(&book, "sheet")?;
+    let (sheet_part, index) = sheet_part(&parts, sheet_name)?;
     let original = find(&parts, &sheet_part)?.to_vec();
 
     let first = pages.first().ok_or("Không có trang nào để ghi.")?;
@@ -360,16 +389,11 @@ pub fn fill(template: &[u8], sheet_name: &str, pages: &[Page]) -> Result<Vec<u8>
         put(&mut parts, BOOK_RELS, rels.into_bytes());
     }
 
-    let mut out = ZipWriter::new(Cursor::new(Vec::new()));
-    for (name, data) in &parts {
-        out.start_file(name.as_str(), SimpleFileOptions::default()).map_err(bad)?;
-        out.write_all(data).map_err(bad)?;
-    }
-    out.finish().map(Cursor::into_inner).map_err(bad)
+    zip(&parts)
 }
 
 /// Vùng in và tiêu đề in của trang tính thứ `index`.
-fn local_names(book: &str, index: usize) -> Result<Vec<(String, String)>, String> {
+pub fn local_names(book: &str, index: usize) -> Result<Vec<(String, String)>, String> {
     let mut reader = Reader::from_str(book);
     let mut out = Vec::new();
     loop {
