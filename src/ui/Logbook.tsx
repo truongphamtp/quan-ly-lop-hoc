@@ -6,8 +6,8 @@ import { isoToVn } from "../core/util";
 import type { ViewProps } from "./App";
 import { accept, Field, TextInput, useUi } from "./kit";
 
-/** Ô nội dung trong mẫu cao hai dòng, mỗi dòng khoảng 33 ký tự. */
-const CONTENT_FITS = 64;
+/** Ô nội dung trong mẫu cao hai dòng, mỗi dòng khoảng 40 ký tự. */
+const CONTENT_FITS = 78;
 
 export function LogbookView({ c, update }: ViewProps) {
   const ui = useUi();
