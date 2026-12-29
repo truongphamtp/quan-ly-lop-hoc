@@ -88,5 +88,15 @@ def main():
         raise SystemExit("KHÔNG ĐẠT: ứng dụng không trả lời trình duyệt")
     print("ĐẠT: ứng dụng vẫn trả lời khi trình duyệt đang mở")
 
+    # Nút "Quay lại ứng dụng" trên trang báo đăng nhập xong.
+    adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", f"{APP}://mo")
+    time.sleep(4)
+    shot("quay-lai")
+    small("quay-lai")
+    top = adb("shell", "dumpsys", "activity", "activities")
+    if not re.search(r"topResumedActivity=.*" + re.escape(APP), top):
+        raise SystemExit("KHÔNG ĐẠT: không quay lại được ứng dụng")
+    print("ĐẠT: quay lại ứng dụng")
+
 
 main()

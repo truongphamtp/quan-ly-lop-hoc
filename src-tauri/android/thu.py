@@ -40,6 +40,11 @@ def find(pattern, wait=40):
     seen = []
     while time.time() < end:
         seen = nodes()
+        # Màn hình chính của máy ảo hay bị treo lúc mới khởi động và che mất ứng dụng.
+        for n in seen:
+            if label(n) == "Wait" and any("isn't responding" in label(x) and "Quản lý" not in label(x) for x in seen):
+                x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+                adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
         for n in seen:
             if re.search(pattern, label(n)) and n.get("bounds") != "[0,0][0,0]":
                 return n
