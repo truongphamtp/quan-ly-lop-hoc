@@ -6,3 +6,4 @@ src-tauri/gen
 *.xlsx
 .DS_Store
 !src-tauri/templates/*.xlsx
+__pycache__

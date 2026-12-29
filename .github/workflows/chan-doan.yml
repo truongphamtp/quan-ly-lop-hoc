@@ -1,0 +1,28 @@
+name: Chẩn đoán Google trên Android
+on:
+  workflow_dispatch:
+    inputs:
+      run: { required: true }
+permissions:
+  contents: read
+  actions: read
+jobs:
+  thu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: gh run download ${{ inputs.run }} -R ${{ github.repository }} -n quan-ly-lop-hoc-android -D ra
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disk-size: 4096M
+          disable-animations: true
+          script: adb install ra/*.apk && python3 src-tauri/android/google.py

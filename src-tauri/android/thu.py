@@ -60,66 +60,71 @@ def ok(text):
     print("ĐẠT:", text, flush=True)
 
 
-apk = next(pathlib.Path(sys.argv[1]).glob("*.apk"))
-adb("install", str(apk))
-adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-find("Tạo lớp mới|Tạo lớp đầu tiên")
-shot("1-mo")
-ok("mở ứng dụng")
+def main():
+    apk = next(pathlib.Path(sys.argv[1]).glob("*.apk"))
+    adb("install", str(apk))
+    adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+    find("Tạo lớp mới|Tạo lớp đầu tiên")
+    shot("1-mo")
+    ok("mở ứng dụng")
 
-# Mở file .qll do ứng dụng khác đưa sang, qua địa chỉ content://.
-adb("push", "src-tauri/windows/thu.qll", "/sdcard/Download/thu.qll")
-adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_file", "--arg", "/sdcard/Download/thu.qll", check=False)
-time.sleep(2)
-row = adb("shell", "content", "query", "--uri", "content://media/external/file", "--projection", "_id:_display_name")
-m = re.search(r"_id=(\d+), _display_name=thu\.qll", row)
-if not m:
-    raise SystemExit("Máy ảo chưa nhận file thử:\n" + row)
-adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", f"content://media/external/file/{m[1]}",
-    "-t", "application/octet-stream", "--grant-read-uri-permission", "-n", f"{APP}/.MainActivity")
-find("Điểm danh")
-shot("2-lop")
-ok("mở lớp từ file .qll")
+    # Mở file .qll do ứng dụng khác đưa sang, qua địa chỉ content://.
+    adb("push", "src-tauri/windows/thu.qll", "/sdcard/Download/thu.qll")
+    adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_file", "--arg", "/sdcard/Download/thu.qll", check=False)
+    time.sleep(2)
+    row = adb("shell", "content", "query", "--uri", "content://media/external/file", "--projection", "_id:_display_name")
+    m = re.search(r"_id=(\d+), _display_name=thu\.qll", row)
+    if not m:
+        raise SystemExit("Máy ảo chưa nhận file thử:\n" + row)
+    adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", f"content://media/external/file/{m[1]}",
+        "-t", "application/octet-stream", "--grant-read-uri-permission", "-n", f"{APP}/.MainActivity")
+    find("Điểm danh")
+    shot("2-lop")
+    ok("mở lớp từ file .qll")
 
-# Dữ liệu còn sau khi tắt hẳn ứng dụng.
-adb("shell", "am", "force-stop", APP)
-adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-find("Tạo lớp mới")
-if not any(re.search("^Bảng điểm$", label(n)) for n in nodes()):
-    tap(r"\d+ SV")
-find("^Bảng điểm$")
-ok("mở lại vẫn còn lớp")
-
-# Lưu Excel qua hộp thoại của Android.
-tap("^Bảng điểm$")
-tap("^Lưu bảng điểm tổng")
-shot("3-luu")
-tap("(?i)^save$|^Lưu$")
-find("Đã lưu")
-shot("4-da-luu")
-files = adb("shell", "find", "/sdcard/Download", "/sdcard/Documents", "-name", "'*.xlsx'", "-size", "+1k", check=False)
-if ".xlsx" not in files:
-    raise SystemExit("Không thấy file Excel vừa lưu")
-ok("xuất Excel: " + files.strip())
-
-adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
-adb("shell", "settings", "put", "system", "user_rotation", "1")
-time.sleep(3)
-find("^Bảng điểm$")
-shot("5-xoay")
-ok("xoay màn hình")
-
-# Máy gập: mở ra rồi gập lại khi ứng dụng đang chạy, không được mất lớp đang mở.
-adb("shell", "settings", "put", "system", "user_rotation", "0")
-pid = adb("shell", "pidof", APP).strip()
-for ten, size, dpi in (("6-mo-ra", "1840x2208", "420"), ("7-gap-lai", "1080x2092", "390")):
-    adb("shell", "wm", "size", size)
-    adb("shell", "wm", "density", dpi)
-    time.sleep(4)
+    # Dữ liệu còn sau khi tắt hẳn ứng dụng.
+    adb("shell", "am", "force-stop", APP)
+    adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+    find("Tạo lớp mới")
+    if not any(re.search("^Bảng điểm$", label(n)) for n in nodes()):
+        tap(r"\d+ SV")
     find("^Bảng điểm$")
-    shot(ten)
-if adb("shell", "pidof", APP, check=False).strip() != pid:
-    raise SystemExit("Ứng dụng bị khởi động lại khi gập máy")
-ok("gập và mở máy")
-if not adb("shell", "pidof", APP, check=False).strip():
-    raise SystemExit("Ứng dụng đã tắt giữa chừng")
+    ok("mở lại vẫn còn lớp")
+
+    # Lưu Excel qua hộp thoại của Android.
+    tap("^Bảng điểm$")
+    tap("^Lưu bảng điểm tổng")
+    shot("3-luu")
+    tap("(?i)^save$|^Lưu$")
+    find("Đã lưu")
+    shot("4-da-luu")
+    files = adb("shell", "find", "/sdcard/Download", "/sdcard/Documents", "-name", "'*.xlsx'", "-size", "+1k", check=False)
+    if ".xlsx" not in files:
+        raise SystemExit("Không thấy file Excel vừa lưu")
+    ok("xuất Excel: " + files.strip())
+
+    adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+    adb("shell", "settings", "put", "system", "user_rotation", "1")
+    time.sleep(3)
+    find("^Bảng điểm$")
+    shot("5-xoay")
+    ok("xoay màn hình")
+
+    # Máy gập: mở ra rồi gập lại khi ứng dụng đang chạy, không được mất lớp đang mở.
+    adb("shell", "settings", "put", "system", "user_rotation", "0")
+    pid = adb("shell", "pidof", APP).strip()
+    for ten, size, dpi in (("6-mo-ra", "1840x2208", "420"), ("7-gap-lai", "1080x2092", "390")):
+        adb("shell", "wm", "size", size)
+        adb("shell", "wm", "density", dpi)
+        time.sleep(4)
+        find("^Bảng điểm$")
+        shot(ten)
+    if adb("shell", "pidof", APP, check=False).strip() != pid:
+        raise SystemExit("Ứng dụng bị khởi động lại khi gập máy")
+    ok("gập và mở máy")
+    if not adb("shell", "pidof", APP, check=False).strip():
+        raise SystemExit("Ứng dụng đã tắt giữa chừng")
+
+
+if __name__ == "__main__":
+    main()
