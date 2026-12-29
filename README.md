@@ -15,7 +15,7 @@
 9. **Xuất Excel** trong Điểm danh: bảng theo dõi vắng, muộn để gửi sinh viên.
 10. **Sổ đầu bài**: điền vào đúng file mẫu của trường. Hết chỗ thì thêm trang tính giống hệt. Trường đổi mẫu thì tải mẫu mới lên.
 11. **Google Drive** (góc trái dưới): đăng nhập để lưu lớp lên Drive, dùng nhiều máy và mời người dạy chung trong **Quy định & cài đặt → Dạy chung**.
-12. **Phiếu kê khối lượng** (dưới tên mỗi học kỳ): gộp các lớp của kỳ vào mẫu KL 05 và KL 06. Chọn **Loại hình** khi tạo lớp hoặc ở màn hình Điểm danh.
+12. **Phiếu kê khối lượng** (dưới tên mỗi học kỳ): kê các lớp của kỳ vào mẫu KL 05 và KL 06, mỗi lớp một dòng riêng. Chọn **Loại hình** khi tạo lớp hoặc ở màn hình Điểm danh.
 13. **Nhóm**: chia nhóm một lần cho cả kỳ (ngẫu nhiên, dán từ Excel hoặc chọn tay). Chấm điểm nhóm ở **Bảng điểm → Theo nhóm**, lọc nhóm và cộng điểm cả nhóm ở **Điểm danh**. Trong **Theo sinh viên**, cột **% điểm nhóm** đặt mức hưởng của từng người: điểm cá nhân = % × điểm nhóm (0 đến 200%, không vượt điểm tối đa của cột). Danh sách điểm danh và bảng điểm hiện tên nhóm, chọn được **Xếp theo STT** hoặc **Xếp theo nhóm**.
 
 Dữ liệu nằm trong `~/Library/Application Support/vn.quanlylophoc.app`, mỗi lớp một file, có bản sao lưu theo ngày.
