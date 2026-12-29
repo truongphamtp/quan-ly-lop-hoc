@@ -1,6 +1,8 @@
 """Bấm Đăng nhập Google trên máy ảo rồi xem trình duyệt có mở, và ứng dụng ở nền có còn trả lời trình duyệt không."""
+import base64
 import re
 import socket
+import subprocess
 import time
 
 from thu import APP, adb, find, label, nodes, shot, tap
@@ -27,6 +29,12 @@ def ask(port):
     return got.split(b"\r\n")[0].decode(), round(time.time() - t, 1)
 
 
+def small(name):
+    """In ảnh nhỏ ra nhật ký, để xem được mà không cần tải gói."""
+    r = subprocess.run(["convert", f"anh/{name}.png", "-resize", "300", "-quality", "35", "jpg:-"], capture_output=True)
+    print("ANH", name, base64.b64encode(r.stdout).decode(), flush=True)
+
+
 def main():
     adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
     adb("root", check=False)
@@ -40,12 +48,8 @@ def main():
     tap("^Đăng nhập Google")
     time.sleep(4)
     shot("google-1")
-    try:
-        tap("bằng Google$")
-    except SystemExit:
-        print(adb("logcat", "-b", "crash", "-d", check=False)[-3000:])
-        print("\n".join(x[:220] for x in adb("logcat", "-d", check=False).splitlines() if APP in x and re.search(r"ActivityManager|ActivityTaskManager|WindowManager|Zygote", x))[-5000:])
-        raise
+    # Bộ đọc màn hình của máy ảo không thấy hộp thoại vừa mở, nên bấm theo vị trí trên màn hình 1080x2400.
+    adb("shell", "input", "tap", "285", "1434")
     time.sleep(8)
     print("màn hình trên cùng:", [x.strip()[:160] for x in adb("shell", "dumpsys", "activity", "activities").splitlines() if "ResumedActivity" in x][:2])
     for _ in range(4):
@@ -55,6 +59,7 @@ def main():
         time.sleep(3)
     print("trình duyệt hiện:", [label(n)[:80] for n in nodes() if label(n)][:25])
     shot("google")
+    small("google")
     ports = listening()
     print("cổng đang chờ:", ports)
     ok = bool(ports)
