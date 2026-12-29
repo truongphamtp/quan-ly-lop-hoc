@@ -35,16 +35,17 @@ def main():
         tap("^Wait$")
         time.sleep(5)
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-    for i in range(3):
-        n = find("^Đăng nhập Google")
-        time.sleep(4)
-        print("bấm lần", i + 1, n.get("bounds"), adb("shell", "wm", "size").strip(), flush=True)
-        tap("^Đăng nhập Google")
-        time.sleep(3)
-        shot(f"google-bam-{i + 1}")
-        if any("bằng Google" in label(n) for n in nodes()):
-            break
-    tap("^Đăng nhập( bằng)? Google$|^Đăng nhập$")
+    find("^Đăng nhập Google")
+    time.sleep(20)  # Máy ảo vừa khởi động còn đổi cấu hình màn hình.
+    tap("^Đăng nhập Google")
+    time.sleep(4)
+    shot("google-1")
+    try:
+        tap("bằng Google$")
+    except SystemExit:
+        print(adb("logcat", "-b", "crash", "-d", check=False)[-3000:])
+        print("\n".join(x[:220] for x in adb("logcat", "-d", check=False).splitlines() if APP in x and re.search(r"ActivityManager|ActivityTaskManager|WindowManager|Zygote", x))[-5000:])
+        raise
     time.sleep(8)
     print("màn hình trên cùng:", [x.strip()[:160] for x in adb("shell", "dumpsys", "activity", "activities").splitlines() if "ResumedActivity" in x][:2])
     for _ in range(4):
@@ -57,7 +58,7 @@ def main():
     ports = listening()
     print("cổng đang chờ:", ports)
     ok = bool(ports)
-    for wait in (5, 30, 60):
+    for wait in (5, 30, 30):
         time.sleep(wait)
         state = [x.strip()[:140] for x in adb("shell", "dumpsys", "activity", "processes", APP).splitlines() if "rozen" in x or "oom adj" in x or "curAdj" in x][:4]
         try:
