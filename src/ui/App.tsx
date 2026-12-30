@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { produce } from "immer";
 import * as api from "../api";
-import { fromQll, groupByTerm, readClass } from "../core/classroom";
+import { fromQll, groupByTerm, moveClass, readClass, sortClasses } from "../core/classroom";
 import type { ClassRoom } from "../core/types";
 import { newId } from "../core/util";
 import { AttendanceView } from "./Attendance";
@@ -15,6 +15,7 @@ import { SettingsView } from "./Settings";
 import { GroupsView } from "./Groups";
 import { StatementView } from "./Statement";
 import { StudentsView } from "./Students";
+import { useClassDrag } from "./useClassDrag";
 
 export type Update = (recipe: (draft: ClassRoom) => void) => void;
 export interface ViewProps {
@@ -107,12 +108,24 @@ function useSide() {
   return { hidden, button };
 }
 
+/** Thứ tự lớp do người dùng kéo. Lưu riêng trên máy, không ghi vào lớp, nên không đổi thứ tự của người dạy chung. */
+function readOrder(): string[] {
+  try {
+    const x = JSON.parse(localStorage.getItem("thu-tu-lop") ?? "[]");
+    return Array.isArray(x) ? x.filter((id) => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Lớp hiện khi mở ứng dụng: ưu tiên học kỳ chưa lưu trữ. */
 const firstOpen = (all: ClassRoom[]) => all.find((c) => !c.archived)?.id ?? "";
 
 function Shell() {
   const ui = useUi();
-  const [classes, setState] = useState<ClassRoom[] | null>(null);
+  const [stored, setState] = useState<ClassRoom[] | null>(null);
+  const [order, setOrder] = useState(readOrder);
+  const classes = useMemo(() => stored && sortClasses(stored, order), [stored, order]);
   // Bản mới nhất, dùng khi đồng bộ chạy giữa hai lần vẽ giao diện.
   const latest = useRef<ClassRoom[]>([]);
   const setClasses = useCallback((next: ClassRoom[]) => {
@@ -143,7 +156,7 @@ function Shell() {
   }, []);
   const saver = useSaver();
   const importRef = useRef<(text: string) => void>(() => {});
-  const loaded = classes !== null;
+  const loaded = stored !== null;
   const cloud = useCloudState(
     loaded,
     {
@@ -159,8 +172,15 @@ function Shell() {
         return saver.saved();
       },
     },
-    classes,
+    stored,
   );
+  const [nav, setNav] = useState<HTMLElement | null>(null);
+  const move = (id: string, target: string, after: boolean) => {
+    const next = moveClass(classes ?? [], id, target, after);
+    setOrder(next);
+    localStorage.setItem("thu-tu-lop", JSON.stringify(next));
+  };
+  const drag = useClassDrag(nav, (d) => move(d.id, d.target, d.after));
 
   // Mở file .qll bằng cách bấm đúp trong Finder.
   useEffect(() => {
@@ -183,7 +203,7 @@ function Shell() {
           setLoadError(`${texts.length - ok.length} file dữ liệu bị hỏng và không mở được. File gốc vẫn còn trong thư mục dữ liệu.`);
         ok.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
         setClasses(ok);
-        setCurrentId(firstOpen(ok));
+        setCurrentId(firstOpen(sortClasses(ok, readOrder())));
       },
       (e) => {
         setLoadError(api.message(e));
@@ -236,7 +256,7 @@ function Shell() {
       const rest = latest.current.filter((x) => x.id !== c.id);
       setClasses(rest);
       if (cloud.email) await cloud.syncer?.hide(c.id, c.name, cloud.email);
-      open(firstOpen(rest));
+      open(firstOpen(sortClasses(rest, order)));
     } catch (e) {
       ui.toast(api.message(e), true);
     }
@@ -256,7 +276,7 @@ function Shell() {
     const next = latest.current.map((x) => (ids.has(x.id) ? { ...x, archived } : x));
     setClasses(next);
     next.filter((x) => ids.has(x.id)).forEach(saver.save);
-    if (archived && ids.has(currentId)) open(firstOpen(next));
+    if (archived && ids.has(currentId)) open(firstOpen(sortClasses(next, order)));
     else setPast([]);
   };
   const importBackup = (text: string) => {
@@ -273,8 +293,20 @@ function Shell() {
   importRef.current = importBackup;
   const groups = groupByTerm(classes.filter((x) => !x.archived));
   const oldGroups = groupByTerm(classes.filter((x) => x.archived));
-  const classButton = (x: ClassRoom) => (
-    <button key={x.id} className={x.id === currentId && !report ? "on" : ""} onClick={() => open(x.id)}>
+  const classButton = (x: ClassRoom, i: number, all: ClassRoom[]) => (
+    <button
+      key={x.id}
+      data-class={x.id}
+      className={(x.id === currentId && !report ? "on" : "") + drag.className(x.id)}
+      title={all.length > 1 ? "Kéo để đổi thứ tự" : undefined}
+      onClick={() => open(x.id)}
+      onKeyDown={(e) => {
+        const near = e.altKey && (e.key === "ArrowUp" ? all[i - 1] : e.key === "ArrowDown" ? all[i + 1] : undefined);
+        if (!near) return;
+        e.preventDefault();
+        move(x.id, near.id, e.key === "ArrowDown");
+      }}
+    >
       <b>{x.name}</b>
       <small>{[x.code !== x.name && x.code, `${x.students.filter((s) => s.status === "active").length} SV`].filter(Boolean).join(" · ")}</small>
     </button>
@@ -300,7 +332,7 @@ function Shell() {
       <datalist id="terms">{groupByTerm(classes).filter((g) => g.term).map((g) => <option key={g.key} value={g.term} />)}</datalist>
       <aside className="side">
         <div className="sidehead row"><h2 className="grow">Lớp học</h2>{side.button}</div>
-        <nav>
+        <nav ref={setNav} className={drag.dragging ? "moving" : ""}>
           {groups.map((g) => (
             <section key={g.key}>
               <div className="term row">

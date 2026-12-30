@@ -206,3 +206,20 @@ export function groupByTerm(classes: ClassRoom[]) {
   }
   return [...groups.values()];
 }
+
+/** Xếp lớp theo thứ tự người dùng đã kéo. Lớp chưa có trong thứ tự (mới tạo) đứng đầu. */
+export function sortClasses(classes: ClassRoom[], order: string[]) {
+  const at = new Map(order.map((id, i) => [id, i]));
+  return classes.map((c, i) => ({ c, i, n: at.get(c.id) ?? -1 })).sort((a, b) => a.n - b.n || a.i - b.i).map((x) => x.c);
+}
+
+/** Thứ tự mới sau khi đặt lớp `id` cạnh lớp `target`. Chỉ đổi chỗ trong cùng học kỳ, thứ tự các học kỳ giữ nguyên. */
+export function moveClass(sorted: ClassRoom[], id: string, target: string, after: boolean): string[] {
+  const ids = sorted.map((c) => c.id);
+  const moved = sorted.find((c) => c.id === id);
+  const same = sorted.filter((c) => moved && !!c.archived === !!moved.archived && plain(c.term) === plain(moved.term)).map((c) => c.id);
+  if (id === target || !same.includes(target)) return ids;
+  const next = same.filter((x) => x !== id);
+  next.splice(next.indexOf(target) + (after ? 1 : 0), 0, id);
+  return ids.map((x) => (same.includes(x) ? next.shift()! : x));
+}

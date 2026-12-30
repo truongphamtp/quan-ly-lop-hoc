@@ -50,6 +50,10 @@ button:focus-visible, input:focus, select:focus, .drop:focus-within { box-shadow
 .side nav button.on { background: var(--accent); color: var(--on-accent); }
 .side nav button.on small { color: inherit; opacity: .85; }
 .side nav b, .side nav small { display: block; }
+.side nav [data-class] { -webkit-touch-callout: none; }
+.side nav.moving button { cursor: grabbing; } .side nav.moving button:not(.on):hover { background: none; }
+.side nav button.dragging { opacity: .45; }
+.side nav button.dropbefore { box-shadow: 0 -2px 0 var(--side), 0 -5px 0 var(--accent); } .side nav button.dropafter { box-shadow: 0 2px 0 var(--side), 0 5px 0 var(--accent); }
 .side nav .term { padding: 10px 8px 4px; font-size: 12px; font-weight: 600; color: var(--dim); }
 .side nav .term button { display: inline; width: auto; padding: 0; margin: 0; font-weight: 400; color: var(--accent); background: none; }
 .side nav button.fold { margin-top: 12px; border-top: 1px solid var(--line); border-radius: 0; color: var(--dim); }

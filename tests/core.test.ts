@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { produce } from "immer";
-import { copyConfig, createClass, takeConfig, defaultRules, fromQll, groupByTerm, makeColumn, readClass, toQll } from "../src/core/classroom";
+import { copyConfig, createClass, takeConfig, defaultRules, fromQll, groupByTerm, makeColumn, moveClass, readClass, sortClasses, toQll } from "../src/core/classroom";
 import { applyRoster, codeFromName, diffRoster, parseRoster } from "../src/core/roster";
 import { attendance, scoreStudent } from "../src/core/score";
 import { buildSheet, fillTemplate, guessColumn, outputName, parseTemplate, recordExport } from "../src/core/export";
@@ -361,4 +361,15 @@ it("lấy thiết lập từ lớp khác mà không mất điểm đã nhập", 
   expect(c.rules).toMatchObject({ absent: 2, freeAbsences: 3 });
   expect(JSON.stringify(c.grades)).toBe(grades);
   expect(JSON.stringify(from)).toBe(before);
+});
+
+it("thứ tự lớp do người dùng kéo", () => {
+  const mk = (id: string, term: string, archived = false) => ({ ...createClass({ name: id, code: id, term, roster: null, columns: [], rules: defaultRules() }), id, archived }) as ClassRoom;
+  const all = [mk("a", "HK2"), mk("x", "HK1"), mk("b", "hk2 "), mk("c", "HK2"), mk("d", "HK2", true)];
+  const move = (id: string, to: string, after: boolean) => moveClass(all, id, to, after).join("");
+  expect([move("c", "a", false), move("a", "c", true), move("a", "b", true), move("b", "a", true)]).toEqual(["cxabd", "bxcad", "bxacd", "axbcd"]);
+  // Không kéo sang học kỳ khác hay sang phần đã lưu trữ.
+  expect([move("a", "x", true), move("a", "d", true), move("a", "a", true)]).toEqual(["axbcd", "axbcd", "axbcd"]);
+  expect(sortClasses(all, ["c", "đã xoá", "a", "b", "d"]).map((c) => c.id).join("")).toBe("xcabd");
+  expect(sortClasses(all, []).map((c) => c.id).join("")).toBe("axbcd");
 });
