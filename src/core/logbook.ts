@@ -1,5 +1,6 @@
 import type { Cell, ClassRoom, Session, Sheet } from "./types";
 import { text } from "./roster";
+import { creditsOf, findSubject, plannedHours, splitCode } from "./subjects";
 import { plain } from "./util";
 
 export const CAMPUSES = ["HKN", "NVL", "PT", "PVT", "QT", "Online"];
@@ -17,14 +18,23 @@ export interface LogHeader {
 
 /** "IB404F" → mã môn "IB 404", lớp "F". Dùng làm giá trị gợi ý, người dùng sửa được. */
 export function defaultHeader(c: ClassRoom, lecturer: string): LogHeader {
-  const m = c.code.trim().match(/^([A-Za-z]+)[\s-]*(\d+)\s*(.*)$/);
-  return {
+  const m = splitCode(c.code);
+  const h = {
     lecturer,
     subject: c.name !== c.code ? c.name : "",
-    subjectCode: m ? `${m[1].toUpperCase()} ${m[2]}` : "",
-    classCode: m ? m[3].trim() : "",
+    subjectCode: m ? `${m.code} ${m.number}` : "",
+    classCode: m ? m.section : "",
     ...c.logbook,
   };
+  // Chưa đặt tên môn thì lấy theo danh mục của trường.
+  return h.subject.trim() ? h : { ...h, subject: findSubject(h.subjectCode)?.name ?? "" };
+}
+
+/** Số tín chỉ và giờ quy định của lớp. undefined khi môn không có trong danh mục và chưa nhập tay. */
+export function creditInfo(c: ClassRoom) {
+  const { subjectCode } = defaultHeader(c, "");
+  const credits = c.credits ?? creditsOf(subjectCode, c.kind);
+  return { credits, hours: credits === undefined ? undefined : plannedHours(splitCode(subjectCode)?.number ?? "", credits) };
 }
 
 /** 2..7, chủ nhật là "CN". */

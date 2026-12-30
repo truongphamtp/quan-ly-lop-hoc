@@ -1,5 +1,5 @@
 /** Phiếu kê khối lượng của một học kỳ: mẫu KL 05 (giảng dạy, hướng dẫn) và KL 06 (chấm bài). */
-import { cellRef, defaultHeader, hoursOf, type PageCells } from "./logbook";
+import { cellRef, creditInfo, defaultHeader, hoursOf, type PageCells } from "./logbook";
 import { text } from "./roster";
 import type { ClassRoom, Sheet } from "./types";
 import { plain } from "./util";
@@ -94,14 +94,16 @@ export interface Row {
   qty: number | null;
   planned: number;
   actual: number;
-  /** Số giờ theo lịch học, trước khi lấy tròn. */
+  /** Số giờ theo lịch học. */
   scheduled: number;
+  /** Số tín chỉ. undefined = chưa biết, khi đó giờ quy định lấy theo lịch. */
+  credits?: number;
   date: string;
   off: boolean;
   two: boolean;
 }
 
-/** Quy định chung của trường: học phần 15, 30 hoặc 45 giờ. Lấy mức gần nhất với số giờ trong lịch, đúng giữa thì lấy mức cao. */
+/** Dùng khi chưa biết số tín chỉ: học phần thường là 15, 30 hoặc 45 giờ. Lấy mức gần nhất với số giờ trong lịch, đúng giữa thì lấy mức cao. */
 const HOURS = [15, 30, 45];
 export const nearHours = (n: number) => (n > 0 ? HOURS.reduce((a, b) => (Math.abs(b - n) <= Math.abs(a - n) ? b : a)) : 0);
 
@@ -120,12 +122,13 @@ export function buildRows(classes: ClassRoom[], edits: TermInfo["rows"], member:
     const m = member(c);
     const e = edits[`t:${c.id}`] ?? {};
     const scheduled = c.sessions.reduce((t, s) => t + hoursOf(s).length, 0);
-    const planned = e.planned ?? nearHours(scheduled);
+    const { credits, hours } = creditInfo(c);
+    const planned = e.planned ?? hours ?? nearHours(scheduled);
     const row: Row = {
       key: `t:${c.id}`, part: groupOf(c.kind), classId: c.id, code, number, classes: h.classCode, subject: h.subject || c.name, what: c.kind ?? "",
       qty: e.qty ?? myShare(c, c.students.filter((s) => s.status === "active").length, m.two, m.owner),
       // Giờ thực tế thường bằng giờ quy định; khác nhau thì người dạy tự sửa.
-      planned, actual: e.actual ?? planned, scheduled, date: "", off: !!e.off, two: m.two,
+      planned, actual: e.actual ?? planned, scheduled, credits, date: "", off: !!e.off, two: m.two,
     };
     teaching.push(row);
     const add = (type: string, part: number, what: string, qty: number | null, off: boolean) => {

@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { produce } from "immer";
 import * as api from "../api";
 import { cleanTargets, copyConfig, createClass, defaultRules, makeColumn } from "../core/classroom";
 import { parseRoster, type Roster } from "../core/roster";
+import { creditsOf, findSubject, onlyKind, plannedHours, splitCode } from "../core/subjects";
 import type { ClassRoom, Column, Rules } from "../core/types";
 import { ColumnsEditor } from "./ColumnsEditor";
 import { KindSelect } from "./Statement";
@@ -21,13 +22,26 @@ export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassR
     rules: defaultRules(),
   }));
 
+  /** Tên và loại hình ứng dụng tự điền; người dùng đã sửa thì không ghi đè. */
+  const auto = useRef({ name: "", kind: "" });
+  const applyCode = (next: string, fallback = "") => {
+    setCode(next);
+    const s = findSubject(next);
+    const fill = { name: s?.name || fallback, kind: onlyKind(s) };
+    if (!name || name === auto.current.name) setName(fill.name);
+    if (!kind || kind === auto.current.kind) setKind(fill.kind);
+    auto.current = fill;
+  };
+  const credits = creditsOf(code, kind);
+  const kinds = Object.keys(findSubject(code)?.credits ?? {});
+
   const load = async (f: File) => {
     try {
       const r = parseRoster(await api.readSheet(f), f.name);
       setRoster(r);
       setError("");
-      if (r.code) setCode(r.code);
-      if (!name && r.code) setName(r.code);
+      // Môn không có trong danh mục thì tạm lấy mã làm tên.
+      if (r.code) applyCode(r.code, r.code);
     } catch (e) {
       setRoster(null);
       setError(api.message(e));
@@ -59,9 +73,9 @@ export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassR
         {roster?.problems.map((p) => <div className="note" key={p}>{p}</div>)}
         <div className="grid2">
           <Field label="Tên lớp"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ví dụ: Thanh toán quốc tế" /></Field>
-          <Field label="Mã lớp"><input value={code} onChange={(e) => setCode(e.target.value)} /></Field>
+          <Field label="Mã lớp"><input value={code} onChange={(e) => applyCode(e.target.value)} /></Field>
           <Field label="Học kỳ"><input list="terms" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Ví dụ: HK2 2026-2027" /></Field>
-          <Field label="Loại hình" hint="Dùng cho phiếu kê khối lượng của học kỳ"><KindSelect value={kind} onChange={setKind} /></Field>
+          <Field label="Loại hình" hint={credits !== undefined ? `${credits} tín chỉ, ${plannedHours(splitCode(code)?.number ?? "", credits)} giờ theo quy định` : kinds.length > 1 ? `Môn này có ${kinds.join(", ")}. Chọn đúng loại để lấy số tín chỉ.` : "Dùng cho phiếu kê khối lượng của học kỳ"}><KindSelect value={kind} onChange={setKind} /></Field>
         </div>
         <label className="row">
           <span>Mỗi sinh viên được miễn trừ điểm</span>

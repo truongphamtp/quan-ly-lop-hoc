@@ -119,6 +119,8 @@ export interface ClassRoom {
   exports: ExportRecord[];
   /** Loại hình đào tạo (LEC, LAB, PRJ...), dùng cho phiếu kê khối lượng. */
   kind?: string;
+  /** Số tín chỉ sửa tay. Không có thì lấy theo danh mục môn học. */
+  credits?: number;
   /** Lớp có mấy người dạy. Không có thì suy từ những người đã được chia sẻ lớp. */
   teachers?: 1 | 2;
   /** Thông tin đầu trang sổ đầu bài đã sửa tay. */

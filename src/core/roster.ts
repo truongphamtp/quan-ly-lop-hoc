@@ -83,7 +83,8 @@ export function parseRoster(sheet: Sheet, fileName: string): Roster {
 
 /** "DiemDanh_IB404F.xls" hoặc "CLASS_IB404F-Chuyen_can.xls" → "IB404F". */
 export function codeFromName(file: string) {
-  const m = baseName(file).match(/^(?:DiemDanh|CLASS)[_ ]([^-]+)/i);
+  // Mã môn có thể có gạch nối: CMU-CS252A.
+  const m = baseName(file).match(/^(?:DiemDanh|CLASS)[_ ]((?:[A-Za-z]+-)+[A-Za-z]*\d[^-]*|[^-]+)/i);
   return m ? m[1].trim() : "";
 }
 

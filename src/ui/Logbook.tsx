@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import * as api from "../api";
-import { buildPages, CAMPUSES, DAY_PARTS, dayPart, defaultHeader, HOURS, hoursOf, presentCount, readLayout, weekday, type Layout } from "../core/logbook";
+import { buildPages, CAMPUSES, creditInfo, DAY_PARTS, dayPart, defaultHeader, HOURS, hoursOf, presentCount, readLayout, weekday, type Layout } from "../core/logbook";
 import type { Session } from "../core/types";
 import { isoToVn } from "../core/util";
 import type { ViewProps } from "./App";
-import { accept, Field, TextInput, useUi } from "./kit";
+import { accept, Field, NumInput, TextInput, useUi } from "./kit";
 
 /** Ô nội dung trong mẫu cao hai dòng, mỗi dòng khoảng 40 ký tự. */
 const CONTENT_FITS = 78;
@@ -35,6 +35,8 @@ export function LogbookView({ c, update }: ViewProps) {
   }, []);
 
   const h = defaultHeader(c, lecturer ?? "");
+  const credit = creditInfo(c);
+  const scheduled = c.sessions.reduce((t, s) => t + hoursOf(s).length, 0);
   const setHead = (k: "subject" | "subjectCode" | "classCode", v: string) =>
     update((d) => void (d.logbook = { subject: h.subject, subjectCode: h.subjectCode, classCode: h.classCode, [k]: v }));
   const sessions = onlyTaken ? c.sessions.filter((s) => s.taken) : c.sessions;
@@ -110,6 +112,11 @@ export function LogbookView({ c, update }: ViewProps) {
           <Field label="Tên môn học"><TextInput label="Tên môn học" value={h.subject} onChange={(v) => setHead("subject", v)} /></Field>
           <Field label="Mã môn học"><TextInput label="Mã môn học" value={h.subjectCode} onChange={(v) => setHead("subjectCode", v)} /></Field>
           <Field label="Lớp"><TextInput label="Lớp" value={h.classCode} onChange={(v) => setHead("classCode", v)} /></Field>
+        </div>
+        <div className="row credit">
+          <span>Số tín chỉ</span>
+          <NumInput label="Số tín chỉ" value={credit.credits ?? null} min={1} max={20} allowEmpty onChange={(v) => update((d) => void (v === null ? delete d.credits : (d.credits = v)))} />
+          <span className="grow dim">{credit.hours === undefined ? `Môn này chưa có trong danh mục, hãy nhập số tín chỉ. Lịch đang có ${scheduled} giờ.` : `Giờ quy định ${credit.hours} giờ, lịch đang có ${scheduled} giờ.`}</span>
         </div>
       </div>
       <div className="row">

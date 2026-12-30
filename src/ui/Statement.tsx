@@ -74,7 +74,8 @@ export function StatementView({ termKey, term, classes, edit }: { termKey: strin
     ...used.filter((r) => !r.code || !r.number || !r.subject).map((r) => `Lớp ${r.subject || r.classes}: thiếu mã môn hoặc tên môn. Nhập trong tab Sổ đầu bài của lớp.`),
     ...grading.filter((r) => !r.off && r.qty === null).map((r) => `${r.subject} ${r.classes}: nhập số lượng bài ${r.what.toLowerCase()} (tính theo số nhóm).`),
     ...grading.filter((r) => !r.off && r.part === 1 && !r.date).map((r) => `${r.subject} ${r.classes}: chưa nhập ngày thi.`),
-    ...teaching.filter((r) => !r.off && r.part >= 0 && info.rows[r.key]?.planned === undefined && Math.abs(r.scheduled - r.planned) > 7.5).map((r) => `${r.subject} ${r.classes}: lịch có ${r.scheduled} giờ nhưng giờ quy định đang lấy ${r.planned}. Sửa lại nếu không đúng.`),
+    ...teaching.filter((r) => !r.off && r.part >= 0 && info.rows[r.key]?.planned === undefined && r.credits === undefined).map((r) => `${r.subject} ${r.classes}: chưa biết số tín chỉ nên giờ quy định đang lấy gần theo lịch. Nhập số tín chỉ trong bảng.`),
+    ...teaching.filter((r) => !r.off && r.part >= 0 && r.scheduled > 0 && info.rows[r.key]?.planned === undefined && Math.abs(r.scheduled - r.planned) > 7.5).map((r) => `${r.subject} ${r.classes}: lịch có ${r.scheduled} giờ nhưng giờ quy định đang lấy ${r.planned}. Sửa lại nếu không đúng.`),
     ...teaching.filter((r) => !r.off && r.part >= 0 && r.planned !== r.actual).map((r) => `${r.subject} ${r.classes}: giờ thực tế (${r.actual}) khác giờ quy định (${r.planned}).`),
   ].filter((x, i, all) => all.indexOf(x) === i);
 
@@ -157,12 +158,13 @@ export function StatementView({ termKey, term, classes, edit }: { termKey: strin
       <h3>Khối lượng giảng dạy, hướng dẫn (KL 05)</h3>
       <div className="tablebox">
         <table>
-          <thead><tr><th>Kê</th><th>Mã môn</th><th>Lớp</th><th style={{ width: "40%" }}>Tên học phần</th><th>Loại hình</th><th>2 người dạy</th><th>SLSV</th><th>Giờ quy định</th><th>Giờ thực tế</th></tr></thead>
+          <thead><tr><th>Kê</th><th>Mã môn</th><th>Lớp</th><th style={{ width: "40%" }}>Tên học phần</th><th>Loại hình</th><th>Số TC</th><th>2 người dạy</th><th>SLSV</th><th>Giờ quy định</th><th>Giờ thực tế</th></tr></thead>
           <tbody>
             {teaching.map((r) => (
               <tr key={r.key}>
                 <td>{on(r)}</td><td>{r.code} {r.number}</td><td>{r.classes}</td><td>{r.subject}</td>
                 <td><KindSelect label={`Loại hình ${r.subject} ${r.classes}`} value={r.what} onChange={(v) => edit(r.classId, (c) => void (c.kind = v || undefined))} /></td>
+                <td><NumInput label={`Số tín chỉ ${r.subject} ${r.classes}`} value={r.credits ?? null} min={1} max={20} allowEmpty onChange={(v) => edit(r.classId, (c) => void (v === null ? delete c.credits : (c.credits = v)))} /></td>
                 <td className="c"><input type="checkbox" aria-label={`2 người dạy ${r.subject} ${r.classes}`} checked={r.two} onChange={(e) => edit(r.classId, (c) => void (c.teachers = e.target.checked ? 2 : 1))} /></td>
                 <td>{number(r, "qty", "SLSV")}</td><td>{number(r, "planned", "Giờ quy định")}</td><td>{number(r, "actual", "Giờ thực tế")}</td>
               </tr>
@@ -170,7 +172,7 @@ export function StatementView({ termKey, term, classes, edit }: { termKey: strin
           </tbody>
         </table>
       </div>
-      <small>Giờ quy định lấy mức 15, 30 hoặc 45 gần nhất với số giờ trong lịch. Giờ thực tế bằng giờ quy định, lớp nào khác thì sửa ngay trong bảng.</small>
+      <small>Giờ quy định là 15 giờ cho 1 tín chỉ, riêng Tranh tài giải pháp 396, 496 là 45 giờ. Số tín chỉ lấy theo mã môn và loại hình; xoá trống để dùng lại số của danh mục. Giờ thực tế bằng giờ quy định, lớp nào khác thì sửa ngay trong bảng.</small>
       <h3>Khối lượng chấm bài (KL 06)</h3>
       <div className="tablebox">
         <table>

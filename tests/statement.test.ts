@@ -40,9 +40,9 @@ describe("phiếu kê khối lượng", () => {
     expect(myShare(cls("X1", 1), 120, true, true)).toBe(60);
   });
 
-  it("giờ quy định lấy mức gần nhất, giờ thực tế theo giờ quy định", () => {
+  it("không rõ tín chỉ thì giờ quy định lấy mức gần nhất với lịch, giờ thực tế theo giờ quy định", () => {
     expect([0, 4, 22, 22.5, 28, 37, 38, 60].map(nearHours)).toEqual([0, 15, 15, 30, 30, 30, 45, 45]);
-    const c = cls("IB404SA", 5);
+    const c = cls("ZZZ999SA", 5);
     const hours = (e: object) => buildRows([c], { [`t:${c.id}`]: e }, alone).teaching.map((r) => [r.planned, r.actual, r.scheduled])[0];
     expect(hours({})).toEqual([15, 15, 6]);
     expect(hours({ planned: 30 })).toEqual([30, 30, 6]);
@@ -55,7 +55,7 @@ describe("phiếu kê khối lượng", () => {
     const id = classes[1].id;
     const { teaching, grading } = buildRows(classes, { [`t:${id}`]: { qty: 34 }, "f:ib 404": { date: "2026-07-21", qty: 999 }, [`f:${classes[2].id}`]: { date: "2026-07-22", qty: 60 }, "g:ib 404:test": { off: true }, [`g:test:${id}`]: { off: false } }, alone);
     expect(teaching.map((r) => [r.part, r.code, r.number, r.classes, r.qty, r.planned, r.actual])).toEqual([
-      [-1, "", "", "", 5, 15, 15], [0, "IB", "404", "SA", 34, 15, 15], [0, "IB", "404", "SC", 61, 15, 15], [0, "IB", "404", "SG", 58, 15, 15], [2, "MGT", "396", "SC", 50, 15, 15],
+      [-1, "", "", "", 5, 15, 15], [0, "IB", "404", "SA", 34, 30, 30], [0, "IB", "404", "SC", 61, 30, 30], [0, "IB", "404", "SG", 58, 30, 30], [2, "MGT", "396", "SC", 50, 45, 45],
     ]);
     const ib = grading.filter((r) => r.code === "IB");
     expect(ib.map((r) => [r.part, r.what, r.classes, r.qty, r.date, r.off])).toEqual([
@@ -75,7 +75,7 @@ describe("phiếu kê khối lượng", () => {
     const kl05 = fillForm(f.teaching, teaching, t, term, []);
     expect(kl05.cells).toMatchObject({ A5: "(Học kỳ Hè, Năm học 2025-2026)", C2: "KT", C3: "QTKD", D6: 123, L6: "Thạc sĩ", D7: "Nguyễn A", L7: "0900", D8: "Giảng viên", L8: "Cơ hữu" });
     expect(kl05.sections.map((s) => [s.first, s.last, s.total, s.rows.length])).toEqual([[13, 20, 21, 9], [25, 28, 29, 0], [33, 36, 37, 1]]);
-    expect(kl05.sections[0].rows[0]).toEqual({ A: "IB", B: 404, C: "S0", D: expect.any(String), E: "LEC", F: 10, G: 15, H: 15 });
+    expect(kl05.sections[0].rows[0]).toEqual({ A: "IB", B: 404, C: "S0", D: expect.any(String), E: "LEC", F: 10, G: 30, H: 30 });
     const kl06 = fillForm(f.grading, grading, t, term, ["qty"]);
     expect(kl06.cells).toMatchObject({ C2: "KT", D8: 123, I8: "Thạc sĩ", D9: "Nguyễn A", I9: "0900", D10: "Giảng viên", I10: "Cơ hữu" });
     expect(kl06.sections[1]).toMatchObject({ first: 31, last: 43, total: 44, sums: ["G"] });
