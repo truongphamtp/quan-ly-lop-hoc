@@ -18,16 +18,29 @@ h1, h2, h3, p { margin: 0; }
 h1 { font-size: 20px; } h2 { font-size: 15px; } h3 { font-size: 13px; }
 small, .dim { color: var(--dim); } small { font-size: 12px; }
 button, input, select { font: inherit; color: inherit; }
-button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; white-space: nowrap; }
-button:hover:not(:disabled) { border-color: var(--dim); }
+/* Ba loại nút: tính năng nền xanh lục; tải file lên viền đứt xanh dương có mũi tên; ô chọn sẵn nền xám có dấu ▾. Huỷ, đóng thì không nền. */
+button { background: var(--accent-soft); border: 1px solid transparent; border-radius: 6px; padding: 5px 12px; white-space: nowrap; color: var(--accent); font-weight: 500; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button.quiet { background: none; border-color: var(--line); color: var(--text); font-weight: 400; } button.quiet:hover { border-color: var(--dim); }
+button.remove { background: var(--red-soft); color: var(--red); } button.remove:hover:not(:disabled) { border-color: var(--red); }
+button.upload, .filebtn { background: var(--blue-soft); border: 1px dashed var(--blue); border-radius: 6px; padding: 5px 12px; white-space: nowrap; color: var(--blue); font-weight: 500; }
+button.upload:hover:not(:disabled), .filebtn:hover { border-color: var(--blue); border-style: solid; }
+.up { vertical-align: -2px; margin-right: 6px; }
 button:disabled { opacity: .45; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 button.danger { background: var(--red); border-color: var(--red); color: var(--panel); font-weight: 600; }
 button.icon { border: 0; background: none; padding: 3px 7px; color: var(--dim); }
 button.icon:hover:not(:disabled) { color: var(--text); background: var(--side); }
-button.link { border: 0; background: none; padding: 0; color: var(--accent); text-align: left; }
+button.link { border: 0; background: none; font-weight: inherit; padding: 0; color: var(--accent); text-align: left; }
 button.link:hover { text-decoration: underline; }
-input:not([type=checkbox]):not([type=file]), select { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 0; -webkit-user-select: text; user-select: text; }
+input:not([type=checkbox]):not([type=file]) { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 0; -webkit-user-select: text; user-select: text; }
+select, button.choice { background-color: var(--side); border: 1px solid var(--dim); border-radius: 6px; color: var(--text); font-weight: 400; }
+select {
+  -webkit-appearance: none; appearance: none; padding: 5px 26px 5px 9px; min-width: 0; text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--dim) 50%), linear-gradient(-45deg, transparent 50%, var(--dim) 50%);
+  background-size: 5px 5px; background-position: right 14px center, right 9px center; background-repeat: no-repeat;
+}
+select:hover:not(:disabled) { border-color: var(--text); } select:disabled { opacity: .55; }
 input.num { width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
 input.bad { border-color: var(--red) !important; background: var(--red-soft) !important; }
 :focus { outline: none; }
@@ -45,7 +58,7 @@ button:focus-visible, input:focus, select:focus, .drop:focus-within { box-shadow
 .sidetoggle { flex: none; line-height: 0; } .top .sidetoggle, .showside .sidetoggle { margin-left: -7px; }
 .app.noside .side { display: none; } .showside { padding: 14px 20px 0; }
 .side nav { flex: 1; overflow: auto; }
-.side nav button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px; margin-bottom: 2px; white-space: normal; }
+.side nav button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px; margin-bottom: 2px; white-space: normal; color: inherit; font-weight: 400; }
 .side nav button:hover { background: var(--line); }
 .side nav button.on { background: var(--accent); color: var(--on-accent); }
 .side nav button.on small { color: inherit; opacity: .85; }
@@ -62,7 +75,7 @@ button:focus-visible, input:focus, select:focus, .drop:focus-within { box-shadow
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .top { padding: 14px 20px 0; border-bottom: 1px solid var(--line); background: var(--panel); }
 .tabs { margin-top: 10px; display: flex; }
-.tabs button { border: 0; border-radius: 0; background: none; padding: 8px 2px; margin-right: 22px; color: var(--dim); border-bottom: 2px solid transparent; }
+.tabs button { border: 0; border-radius: 0; background: none; font-weight: 400; padding: 8px 2px; margin-right: 22px; color: var(--dim); border-bottom: 2px solid transparent; }
 .tabs button.on { color: var(--text); font-weight: 600; border-color: var(--accent); }
 .view { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px; }
 .view.split { display: flex; padding: 0; overflow: hidden; }
@@ -76,7 +89,8 @@ button:focus-visible, input:focus, select:focus, .drop:focus-within { box-shadow
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); grid-gap: 14px 16px; }
 
 .sessions { width: 200px; flex: none; overflow: auto; border-right: 1px solid var(--line); padding: 10px; }
-.sessions > button { display: block; width: 100%; border: 0; background: none; text-align: left; padding: 7px 8px; margin-bottom: 1px; }
+.sessions > button { display: block; width: 100%; border: 0; background: none; text-align: left; padding: 7px 8px; margin-bottom: 1px; color: inherit; font-weight: 400; }
+.sessions > button.link { color: var(--accent); }
 .sessions > button:hover { background: var(--side); }
 .sessions > button.on { background: var(--accent-soft); font-weight: 600; }
 .sessions small { display: block; font-weight: 400; }
@@ -108,7 +122,7 @@ tbody tr:hover td { background: var(--bg); }
 .final { font-weight: 600; } .plus { color: var(--accent); }
 
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
-.seg button { border: 0; border-radius: 0; padding: 4px 10px; background: none; color: var(--dim); }
+.seg button { border: 0; border-radius: 0; padding: 4px 10px; background: none; font-weight: 400; color: var(--dim); }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .seg button.on.late { background: var(--amber-soft); color: var(--amber); }
@@ -124,8 +138,9 @@ tbody tr:hover td { background: var(--bg); }
 .hours button { padding: 3px 7px; }
 td.warn input { border-color: var(--amber); }
 
-.drop { display: block; border: 1.5px dashed var(--dim); border-radius: 10px; padding: 22px; text-align: center; background: var(--panel); }
-.drop.over, .drop:hover { border-color: var(--accent); background: var(--accent-soft); }
+.drop { display: block; border: 1.5px dashed var(--blue); color: var(--blue); border-radius: 10px; padding: 22px; text-align: center; background: var(--panel); }
+.drop.over, .drop:hover { background: var(--blue-soft); }
+.drop .up { display: block; width: 22px; height: 22px; margin: 0 auto 6px; }
 .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 
 .overlay { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0, 0, 0, .38); display: flex; align-items: center; justify-content: center; z-index: 10; }
@@ -137,16 +152,16 @@ td.warn input { border-color: var(--amber); }
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); border-radius: 8px; padding: 9px 16px; z-index: 20; max-width: 80vw; }
 .toast.error { background: var(--red); color: var(--panel); }
 .grid4 { display: grid; grid-template-columns: 1.3fr 1.6fr 1fr .7fr; grid-gap: 12px 16px; }
-.filebtn { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; white-space: nowrap; }
-.filebtn:hover { border-color: var(--dim); } .filebtn:focus-within { box-shadow: 0 0 0 2px var(--accent); }
+.filebtn:focus-within { box-shadow: 0 0 0 2px var(--accent); }
 .filebtn input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } fieldset > * + * { margin-top: 16px; }
-.side > button.account { text-align: left; overflow: hidden; }
+.side > button.account { background: var(--panel); border-color: var(--line); color: var(--text); font-weight: 400; text-align: left; overflow: hidden; }
 .account b, .account small { display: block; overflow: hidden; text-overflow: ellipsis; }
 .badtext { color: var(--red); }
 .main > .note { border-radius: 0; }
 .credit { margin-top: 12px; }
 .plan { max-height: 260px; overflow: auto; }
+.code3 { display: grid; grid-template-columns: 1.2fr 1fr 1fr; grid-gap: 0 8px; }
 .gridteacher { display: grid; grid-template-columns: repeat(4, 1fr); grid-gap: 12px 16px; }
 .edit > * + * { margin-left: 0; }
 .kind select { width: 100%; margin-bottom: 8px; }
@@ -168,7 +183,7 @@ button.back, button.small { display: none; }
 /* Màn hình chạm: nút và ô nhập to hơn, kể cả máy tính bảng dùng giao diện hai cột. */
 @media (pointer: coarse) {
   body { font-size: 15px; }
-  button, .filebtn, input:not([type=checkbox]):not([type=file]), select { padding: 9px 12px; }
+  button, button.upload, .filebtn, input:not([type=checkbox]):not([type=file]) { padding: 9px 12px; } select { padding: 9px 28px 9px 12px; }
   input[type=checkbox] { width: 20px; height: 20px; flex: none; }
   input.num { width: 72px; }
   button.icon { padding: 8px 14px; font-size: 18px; } button.link { padding: 6px 0; white-space: normal; }

@@ -5,7 +5,7 @@ import type { ClassRoom, Session } from "../core/types";
 import { isoToVn } from "../core/util";
 import type { ViewProps } from "./App";
 import { SyllabusDialog, type EditClass } from "./Syllabus";
-import { accept, Field, NumInput, TextInput, useUi } from "./kit";
+import { accept, Field, NumInput, TextInput, useUi, UploadIcon } from "./kit";
 
 export function LogbookView({ c, update, classes, edit: editClass }: ViewProps & { classes: ClassRoom[]; edit: EditClass }) {
   const [syllabus, setSyllabus] = useState(false);
@@ -126,7 +126,7 @@ export function LogbookView({ c, update, classes, edit: editClass }: ViewProps &
           {tooLong > 0 && ` ${tooLong} nội dung dài hơn ${CONTENT_FITS} ký tự, có thể không vừa ô khi in.`}
         </span>
         <label className="row"><input type="checkbox" checked={onlyTaken} onChange={(e) => setOnlyTaken(e.target.checked)} /><span>Chỉ các buổi đã điểm danh</span></label>
-        <button onClick={() => setSyllabus(true)}>Điền theo đề cương…</button>
+        <button className="upload" onClick={() => setSyllabus(true)}><UploadIcon />Điền theo đề cương…</button>
         {source && <button title="Chép địa điểm và phòng sang các buổi còn trống có cùng thứ và cùng giờ" onClick={fillPlaces}>Điền địa điểm cho buổi cùng thứ</button>}
       </div>
       <div className="tablebox">
@@ -172,7 +172,7 @@ export function LogbookView({ c, update, classes, edit: editClass }: ViewProps &
         {custom && <button onClick={resetTemplate}>Dùng lại mẫu có sẵn</button>}
         <label className="filebtn">
           <input type="file" accept={accept(".xlsx")} onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f).then(() => void 0); e.target.value = ""; }} />
-          Tải mẫu mới…
+          <UploadIcon />Tải mẫu mới…
         </label>
       </div>
     </div>

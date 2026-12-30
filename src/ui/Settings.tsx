@@ -6,9 +6,11 @@ import { fmt, isoToVn, today } from "../core/util";
 import type { ViewProps } from "./App";
 import { ShareCard, useCloud } from "./cloud";
 import { ColumnsEditor } from "./ColumnsEditor";
-import { Field, NumInput, TextInput, useUi } from "./kit";
+import { Field, NumInput, TextInput, useUi, UploadIcon } from "./kit";
 import { SyllabusDialog, type EditClass } from "./Syllabus";
 import { TakeConfigDialog } from "./TakeConfig";
+import { CodeFields } from "./CodeFields";
+import { TermPicker } from "./TermPicker";
 
 export function SettingsView({ c, update, classes, edit, onDelete }: ViewProps & { classes: ClassRoom[]; edit: EditClass; onDelete: () => void }) {
   const ui = useUi();
@@ -32,7 +34,7 @@ export function SettingsView({ c, update, classes, edit, onDelete }: ViewProps &
         <fieldset disabled={guest}>
         <div className="card row">
           <span className="grow"><b>Lấy từ đề cương môn học</b><br /><small>Nhận ra các cột điểm và điền nội dung sổ đầu bài từ file Word của đề cương.</small></span>
-          <button onClick={() => setSyllabus(true)}>Chọn đề cương…</button>
+          <button className="upload" onClick={() => setSyllabus(true)}><UploadIcon />Chọn đề cương…</button>
         </div>
         {classes.length > 1 && (
           <div className="card row">
@@ -102,9 +104,9 @@ export function SettingsView({ c, update, classes, edit, onDelete }: ViewProps &
         <div className="card stack">
           <h3>Thông tin lớp</h3>
           <div className="grid3">
-            <Field label="Tên lớp"><TextInput label="Tên lớp" value={c.name} onChange={(v) => update((d) => void (d.name = v))} /></Field>
-            <Field label="Mã lớp"><TextInput label="Mã lớp" value={c.code} onChange={(v) => update((d) => void (d.code = v))} /></Field>
-            <Field label="Học kỳ"><TextInput label="Học kỳ" list="terms" value={c.term} onChange={(v) => update((d) => void (d.term = v))} /></Field>
+            <Field label="Tên môn học"><TextInput label="Tên môn học" value={c.name} onChange={(v) => update((d) => void (d.name = v))} /></Field>
+            <CodeFields lazy value={c.code} onChange={(v) => update((d) => void (d.code = v))} />
+            <TermPicker term={c.term} onChange={(v) => update((d) => void (d.term = v))} />
             <Field label="Làm tròn điểm">
               <select value={r.decimals} onChange={(e) => rule("decimals", Number(e.target.value) as Rules["decimals"])}>
                 <option value={0}>Số nguyên</option><option value={1}>1 chữ số thập phân</option><option value={2}>2 chữ số thập phân</option>
@@ -114,7 +116,7 @@ export function SettingsView({ c, update, classes, edit, onDelete }: ViewProps &
         </div>
         </fieldset>
         <Backups c={c} update={update} />
-        <button onClick={onDelete}>Xoá lớp này…</button>
+        <button className="remove" onClick={onDelete}>Xoá lớp này…</button>
         {syllabus && <SyllabusDialog c={c} update={update} classes={classes} edit={edit} onClose={() => setSyllabus(false)} />}
         {taking && <TakeConfigDialog c={c} update={update} classes={classes} onClose={() => setTaking(false)} />}
       </div>

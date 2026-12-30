@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import * as api from "../api";
+import { plain } from "../core/util";
+import { parseTerm } from "../core/term";
+import { TermFields } from "./TermPicker";
 import { buildRows, fillForm, guessTerm, KINDS, readForms, type FormLayouts, type Row, type RowEdit, type Teacher, type TermInfo } from "../core/statement";
 import type { ClassRoom } from "../core/types";
 import { useCloud } from "./cloud";
-import { accept, Field, NumInput, TextInput, useUi } from "./kit";
+import { accept, Field, NumInput, TextInput, useUi, UploadIcon } from "./kit";
 
 export function KindSelect({ value, onChange, label = "Loại hình" }: { value: string | undefined; onChange: (v: string) => void; label?: string }) {
   return (
@@ -46,7 +49,9 @@ export function StatementView({ termKey, term, classes, edit }: { termKey: strin
     api.loadProfile().then(setProfile, (e) => setError(api.message(e)));
   }, []);
 
-  const info: TermInfo = profile?.statements[termKey] ?? guessTerm(term);
+  // Các bản trước lấy nguyên chữ của học kỳ làm khoá.
+  const saved = (p: api.Profile): TermInfo | undefined => p.statements[termKey] ?? classes.map((c) => p.statements[plain(c.term)]).find(Boolean);
+  const info: TermInfo = (profile && saved(profile)) ?? guessTerm(term);
   const member = (c: ClassRoom) => {
     const link = cloud.syncer?.links.get(c.id);
     const people = new Set(Object.entries(link?.doc.items ?? {}).filter(([k]) => k.startsWith("device/")).map(([, e]) => e.v));
@@ -61,7 +66,7 @@ export function StatementView({ termKey, term, classes, edit }: { termKey: strin
     setProfile(next);
     api.saveProfile(f).catch(fail);
   };
-  const changeTerm = (f: (t: TermInfo) => void) => change((p) => f((p.statements[termKey] ??= guessTerm(term))));
+  const changeTerm = (f: (t: TermInfo) => void) => change((p) => f((p.statements[termKey] ??= saved(p) ?? guessTerm(term))));
   const setRow = (key: string, patch: RowEdit) => changeTerm((t) => void (t.rows[key] = { ...t.rows[key], ...patch }));
   const reset = (key: string, k: keyof RowEdit) => changeTerm((t) => void delete t.rows[key]?.[k]);
 
@@ -125,7 +130,7 @@ export function StatementView({ termKey, term, classes, edit }: { termKey: strin
   const filePick = (label: string, f: (x: File) => Promise<void>) => (
     <label className="filebtn">
       <input type="file" accept={accept(".xlsx")} onChange={(e) => { const x = e.target.files?.[0]; if (x) void f(x); e.target.value = ""; }} />
-      {label}
+      <UploadIcon />{label}
     </label>
   );
 
@@ -146,8 +151,7 @@ export function StatementView({ termKey, term, classes, edit }: { termKey: strin
           {TEACHER.map(([k, name]) => (
             <Field key={k} label={name}><TextInput label={name} value={profile[k]} onChange={(v) => change((p) => void (p[k] = v))} /></Field>
           ))}
-          <Field label="Học kỳ"><TextInput label="Học kỳ" value={info.semester} placeholder="1, 2 hoặc Hè" onChange={(v) => changeTerm((t) => void (t.semester = v))} /></Field>
-          <Field label="Năm học"><TextInput label="Năm học" value={info.year} placeholder="2026-2027" onChange={(v) => changeTerm((t) => void (t.year = v))} /></Field>
+          <TermFields value={{ semester: parseTerm(`hk ${info.semester}`).semester, year: info.year }} onChange={(x) => changeTerm((t) => void Object.assign(t, x))} />
         </div>
       </div>
       <div className="row">

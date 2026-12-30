@@ -62,7 +62,7 @@ export function GroupsView({ c, update, onGrade }: ViewProps & { onGrade: () => 
           <div className="bar row">
             <b className="grow">Đã chọn {chosen.length} người. Bấm “Chuyển vào đây” ở nhóm cần chuyển tới.</b>
             {chosen.some((id) => !free.some((s) => s.id === id)) && <button onClick={() => move(null)}>Đưa ra khỏi nhóm</button>}
-            <button onClick={() => setPicked([])}>Bỏ chọn</button>
+            <button className="quiet" onClick={() => setPicked([])}>Bỏ chọn</button>
           </div>
         )}
         <div className="scroll groupview">
@@ -129,7 +129,7 @@ function DivideDialog({ c, update, onClose }: ViewProps & { onClose: () => void 
     onClose();
   };
   return (
-    <Modal title="Chia nhóm ngẫu nhiên" onClose={onClose} footer={<><button onClick={onClose}>Huỷ</button><button className="primary" disabled={!people.length} onClick={go}>Chia nhóm</button></>}>
+    <Modal title="Chia nhóm ngẫu nhiên" onClose={onClose} footer={<><button className="quiet" onClick={onClose}>Huỷ</button><button className="primary" disabled={!people.length} onClick={go}>Chia nhóm</button></>}>
       <div className="stack">
         {groups.length > 0 && (
           <Field label="Chia cho">
@@ -167,7 +167,7 @@ function PasteDialog({ c, update, onClose }: ViewProps & { onClose: () => void }
     onClose();
   };
   return (
-    <Modal wide title="Dán danh sách nhóm từ Excel" onClose={onClose} footer={<><button onClick={onClose}>Huỷ</button><button className="primary" disabled={!p.rows.length} onClick={go}>Xếp nhóm</button></>}>
+    <Modal wide title="Dán danh sách nhóm từ Excel" onClose={onClose} footer={<><button className="quiet" onClick={onClose}>Huỷ</button><button className="primary" disabled={!p.rows.length} onClick={go}>Xếp nhóm</button></>}>
       <div className="stack">
         <Field label="Chép các cột trong Excel rồi dán vào đây" hint="Mỗi dòng cần mã sinh viên hoặc họ tên, rồi đến nhóm. Có thể thêm cột đề tài sau cột nhóm.">
           <textarea autoFocus rows={8} aria-label="Danh sách nhóm" value={raw} placeholder={"30201234567\t1\tThanh toán L/C"} onChange={(e) => setRaw(e.target.value)} />

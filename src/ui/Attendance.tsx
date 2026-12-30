@@ -1,3 +1,4 @@
+import { classKind } from "../core/logbook";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { attendance } from "../core/score";
 import type { ClassRoom, Mark } from "../core/types";
@@ -115,7 +116,7 @@ export function AttendanceView({ c, update }: ViewProps) {
   return (
     <div className="view split">
       <div className="sessions" ref={strip}>
-        <div className="kind"><small>Loại hình</small><KindSelect value={c.kind} onChange={(v) => update((d) => void (d.kind = v || undefined))} /></div>
+        <div className="kind"><small>Loại hình</small><KindSelect value={classKind(c)} onChange={(v) => update((d) => void (d.kind = v || undefined))} /></div>
         <button className={mode === "matrix" ? "on" : ""} onClick={() => setMode("matrix")}>Bảng tổng hợp</button>
         {c.sessions.map((s, i) => (
           <button key={s.id} className={mode === "session" && i === index ? "on" : ""} onClick={() => { setPicked(s.id); setMode("session"); }}>
@@ -140,7 +141,7 @@ export function AttendanceView({ c, update }: ViewProps) {
             <>
               <label className="row extra"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /><span>Chỉ người vắng, muộn</span></label>
               <button className="extra" onClick={() => setEditSession("edit")}>Sửa buổi</button>
-              <button className="small" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "Thu gọn ▴" : "Tuỳ chọn ▾"}</button>
+              <button className="small choice" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "Thu gọn ▴" : "Tuỳ chọn ▾"}</button>
               <button className={session.taken ? "" : "primary"} disabled={session.taken} onClick={() => update((d) => void (d.sessions.find((s) => s.id === session.id)!.taken = true))}>
                 {session.taken ? "Đã điểm danh" : "Xác nhận đã điểm danh"}
               </button>

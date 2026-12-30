@@ -271,7 +271,7 @@ describe("sao lưu .qll và dữ liệu bản cũ", () => {
 
 it("gom lớp theo học kỳ, bỏ qua khác biệt hoa thường và khoảng trắng", () => {
   const a = ["HK2 2026-2027", "hk2  2026-2027 ", "HK1 2026-2027", ""].map((term) => ({ ...make(), term }));
-  expect(groupByTerm(a).map((g) => [g.term, g.classes.length])).toEqual([["HK2 2026-2027", 2], ["HK1 2026-2027", 1], ["", 1]]);
+  expect(groupByTerm(a).map((g) => [g.term, g.classes.length])).toEqual([["HKII 2026-2027", 2], ["HKI 2026-2027", 1], ["", 1]]);
 });
 
 it("tạo lớp được từ cấu hình đã bị đóng băng", () => {

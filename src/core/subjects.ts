@@ -16,16 +16,33 @@ export function splitCode(code: string) {
   return m ? { code: m[1].toUpperCase(), number: m[2], section: m[3].trim() } : null;
 }
 
+export interface CodeParts {
+  code: string;
+  number: string;
+  section: string;
+}
+
+/** Ngược với splitCode. Tên lớp bắt đầu bằng số thì chèn khoảng trắng để không lẫn vào số hiệu. */
+export const joinCode = (p: CodeParts) => `${p.code.trim()}${p.number}${p.number && /^\d/.test(p.section.trim()) ? " " : ""}${p.section.trim()}`;
+
 /** Nhận "IB404F" lẫn "IB 404". */
 export function findSubject(code: string): Subject | undefined {
   const x = splitCode(code);
   return x ? all.get(`${x.code} ${x.number}`) : undefined;
 }
 
-/** Loại hình của môn, khi môn chỉ có một loại. */
-export function onlyKind(s: Subject | undefined) {
-  const kinds = Object.keys(s?.credits ?? {});
-  return kinds.length === 1 ? kinds[0] : "";
+/**
+ * Loại hình của lớp theo mã môn, số hiệu và tên lớp. Môn có nhiều loại hình thì theo cách đặt tên lớp của trường:
+ * lớp chỉ có chữ là LEC (ACC403B), có số ở cuối là phần còn lại (ACC403B1 là LAB). Không chắc thì để trống.
+ */
+export function kindOf(code: string) {
+  const kinds = Object.keys(findSubject(code)?.credits ?? {});
+  if (kinds.length < 2) return kinds[0] ?? "";
+  const section = splitCode(code)!.section;
+  if (!section || !kinds.includes("LEC")) return "";
+  if (!/\d$/.test(section)) return "LEC";
+  const rest = kinds.filter((k) => k !== "LEC");
+  return rest.length === 1 ? rest[0] : "";
 }
 
 /** Số tín chỉ của môn. Chưa biết loại hình thì chỉ trả lời khi mọi loại hình đều như nhau. */

@@ -3,7 +3,7 @@ import { createClass, defaultRules, readClass } from "../src/core/classroom";
 import { creditInfo, defaultHeader } from "../src/core/logbook";
 import { codeFromName } from "../src/core/roster";
 import { buildRows } from "../src/core/statement";
-import { creditsOf, findSubject, onlyKind, plannedHours, splitCode } from "../src/core/subjects";
+import { creditsOf, findSubject, joinCode, kindOf, plannedHours, splitCode } from "../src/core/subjects";
 import { emptyDoc, record, unflatten } from "../src/core/sync";
 
 const cls = (code: string, kind = "", name = code) => createClass({ name, code, term: "", kind, columns: [], rules: defaultRules(), roster: null });
@@ -17,7 +17,7 @@ it("tách mã lớp, kể cả mã có gạch nối", () => {
 
 it("tên, tín chỉ, giờ quy định theo danh mục", () => {
   expect(findSubject("IB404SA")).toMatchObject({ name: "Nghiệp Vụ Xuất Nhập Khẩu", credits: { LEC: 2 } });
-  expect([onlyKind(findSubject("IB404SA")), onlyKind(findSubject("CS211A")), onlyKind(undefined)]).toEqual(["LEC", "", ""]);
+  expect(["IB404SA", "IB404", "ACC403B", "ACC403SB", "ACC403B1", "ACC403SB2", "ACC403", "ZZZ999A"].map(kindOf)).toEqual(["LEC", "LEC", "LEC", "LEC", "LAB", "LAB", "", ""]);
   // Môn vừa lý thuyết vừa thực hành: số tín chỉ theo loại hình, chưa chọn loại hình thì chưa biết.
   expect([creditsOf("CS 211", "LEC"), creditsOf("CS 211", "LAB"), creditsOf("CS 211"), creditsOf("ZZZ 999")]).toEqual([3, 1, undefined, undefined]);
   expect([plannedHours("404", 2), plannedHours("351", 3), plannedHours("396", 1), plannedHours("496", 1), plannedHours("296", 1), plannedHours("496", 3), plannedHours("101", 4)]).toEqual([30, 45, 45, 45, 15, 45, 60]);
@@ -42,4 +42,9 @@ it("số tín chỉ sửa tay đi qua đồng bộ và sao lưu", () => {
   const { credits: _, ...none } = c;
   expect(unflatten(record(doc, none, "a", 2), c).credits).toBeUndefined();
   expect(readClass(JSON.stringify(c))?.credits).toBe(3);
+});
+
+it("tách và ghép mã môn, số hiệu, lớp", () => {
+  expect(splitCode("ib404SA")).toEqual({ code: "IB", number: "404", section: "SA" });
+  for (const x of ["IB404SA", "CMU-CS252A", "ACC403B1-2", "IB404", "IB404 1A"]) expect(joinCode(splitCode(x)!)).toBe(x);
 });

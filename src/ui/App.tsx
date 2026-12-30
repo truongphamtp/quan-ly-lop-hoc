@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { produce } from "immer";
 import * as api from "../api";
 import { fromQll, groupByTerm, moveClass, readClass, sortClasses } from "../core/classroom";
+import { termLabel } from "../core/term";
 import type { ClassRoom } from "../core/types";
 import { newId } from "../core/util";
 import { AttendanceView } from "./Attendance";
 import { CloudButton, CloudDialog, CloudProvider, ConflictBar, useCloudState } from "./cloud";
 import { ExportView } from "./Export";
 import { GradesView } from "./Grades";
-import { FileDrop, Modal, UiProvider, useUi } from "./kit";
+import { FileDrop, Modal, UiProvider, useUi, UploadIcon } from "./kit";
 import { LogbookView } from "./Logbook";
 import { NewClassDialog } from "./NewClass";
 import { SettingsView } from "./Settings";
@@ -262,7 +263,7 @@ function Shell() {
     }
   };
   const setArchived = async (group: ClassRoom[], archived: boolean) => {
-    const name = group[0].term.trim() || "chưa đặt học kỳ";
+    const name = termLabel(group[0].term) || "chưa đặt học kỳ";
     if (
       archived &&
       !(await ui.ask({
@@ -329,7 +330,6 @@ function Shell() {
   return (
     <CloudProvider value={cloud}>
     <div className={"app" + (home ? " home" : "") + (side.hidden ? " noside" : "")}>
-      <datalist id="terms">{groupByTerm(classes).filter((g) => g.term).map((g) => <option key={g.key} value={g.term} />)}</datalist>
       <aside className="side">
         <div className="sidehead row"><h2 className="grow">Lớp học</h2>{side.button}</div>
         <nav ref={setNav} className={drag.dragging ? "moving" : ""}>
@@ -358,7 +358,7 @@ function Shell() {
           ))}
         </nav>
         <button className="primary" onClick={() => setDialog("new")}>Tạo lớp mới</button>
-        <button onClick={() => setDialog("import")}>Mở bản sao lưu…</button>
+        <button className="upload" onClick={() => setDialog("import")}><UploadIcon />Mở bản sao lưu…</button>
         <CloudButton onClick={() => setDialog("cloud")} />
       </aside>
       <main className="main">

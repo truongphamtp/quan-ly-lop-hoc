@@ -1,6 +1,6 @@
 import type { Cell, ClassRoom, Session, Sheet } from "./types";
 import { text } from "./roster";
-import { creditsOf, findSubject, plannedHours, splitCode } from "./subjects";
+import { creditsOf, kindOf, findSubject, plannedHours, splitCode } from "./subjects";
 import { plain } from "./util";
 
 export const CAMPUSES = ["HKN", "NVL", "PT", "PVT", "QT", "Online"];
@@ -32,10 +32,13 @@ export function defaultHeader(c: ClassRoom, lecturer: string): LogHeader {
   return h.subject.trim() ? h : { ...h, subject: findSubject(h.subjectCode)?.name ?? "" };
 }
 
+/** Loại hình người dùng đã chọn, chưa chọn thì theo mã lớp. */
+export const classKind = (c: ClassRoom) => c.kind ?? kindOf(c.code);
+
 /** Số tín chỉ và giờ quy định của lớp. undefined khi môn không có trong danh mục và chưa nhập tay. */
 export function creditInfo(c: ClassRoom) {
   const { subjectCode } = defaultHeader(c, "");
-  const credits = c.credits ?? creditsOf(subjectCode, c.kind);
+  const credits = c.credits ?? creditsOf(subjectCode, classKind(c));
   return { credits, hours: credits === undefined ? undefined : plannedHours(splitCode(subjectCode)?.number ?? "", credits) };
 }
 

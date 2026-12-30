@@ -3,20 +3,23 @@ import { produce } from "immer";
 import * as api from "../api";
 import { cleanTargets, copyConfig, createClass, defaultRules, makeColumn } from "../core/classroom";
 import { parseRoster, type Roster } from "../core/roster";
-import { creditsOf, findSubject, onlyKind, plannedHours, splitCode } from "../core/subjects";
+import { creditsOf, findSubject, kindOf, plannedHours, splitCode } from "../core/subjects";
 import type { ClassRoom, Column, Rules } from "../core/types";
 import { ColumnsEditor } from "./ColumnsEditor";
 import { KindSelect } from "./Statement";
 import { Field, FileDrop, Modal, NumInput } from "./kit";
 import { addColumns, applySyllabus, sameSubject, type Syllabus } from "../core/syllabus";
 import { readSyllabus } from "./Syllabus";
+import { defaultTerm } from "../core/term";
+import { CodeFields } from "./CodeFields";
+import { TermPicker } from "./TermPicker";
 
 export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassRoom[]; onCreate: (c: ClassRoom) => void; onClose: () => void }) {
   const [roster, setRoster] = useState<Roster | null>(null);
   const [error, setError] = useState("");
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
-  const [term, setTerm] = useState(classes.find((c) => !c.archived)?.term ?? "");
+  const [term, setTerm] = useState(() => defaultTerm(classes.find((c) => !c.archived)?.term ?? ""));
   const [kind, setKind] = useState("");
   const [source, setSource] = useState("");
   const [config, setConfig] = useState<{ columns: Column[]; rules: Rules }>(() => ({
@@ -29,7 +32,7 @@ export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassR
   const applyCode = (next: string, fallback = "") => {
     setCode(next);
     const s = findSubject(next);
-    const fill = { name: s?.name || fallback, kind: onlyKind(s) };
+    const fill = { name: s?.name || fallback, kind: kindOf(next) };
     if (!name || name === auto.current.name) setName(fill.name);
     if (!kind || kind === auto.current.kind) setKind(fill.kind);
     auto.current = fill;
@@ -89,7 +92,7 @@ export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassR
       footer={
         <>
           <span className="grow dim">{!roster && "Có thể tạo lớp trống rồi thêm danh sách sau."}</span>
-          <button onClick={onClose}>Huỷ</button>
+          <button className="quiet" onClick={onClose}>Huỷ</button>
           <button className="primary" disabled={!name.trim()} onClick={create}>Tạo lớp</button>
         </>
       }
@@ -115,10 +118,10 @@ export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassR
         {syllabus && !sameSubject(syllabus, code) && <div className="note bad">Đề cương là của môn {syllabus.code}, khác với mã lớp {code}. Hãy kiểm tra lại.</div>}
         {syllabus && <div className="note">Đã thêm cột điểm theo đề cương vào bên dưới{syllabus.items.some((x) => x.school) && `, trừ ${syllabus.items.filter((x) => x.school).map((x) => x.name).join(", ")} do trường nhập`}. {syllabus.topics.length > 0 && "Nội dung sổ đầu bài sẽ được điền vào các buổi khi tạo lớp."}</div>}
         <div className="grid2">
-          <Field label="Tên lớp"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ví dụ: Thanh toán quốc tế" /></Field>
-          <Field label="Mã lớp"><input value={code} onChange={(e) => applyCode(e.target.value)} /></Field>
-          <Field label="Học kỳ"><input list="terms" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Ví dụ: HK2 2026-2027" /></Field>
-          <Field label="Loại hình" hint={credits !== undefined ? `${credits} tín chỉ, ${plannedHours(splitCode(code)?.number ?? "", credits)} giờ theo quy định` : kinds.length > 1 ? `Môn này có ${kinds.join(", ")}. Chọn đúng loại để lấy số tín chỉ.` : "Dùng cho phiếu kê khối lượng của học kỳ"}><KindSelect value={kind} onChange={setKind} /></Field>
+          <Field label="Tên môn học"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ví dụ: Thanh toán quốc tế" /></Field>
+          <CodeFields value={code} onChange={(v) => applyCode(v)} />
+          <TermPicker term={term} onChange={setTerm} />
+          <Field label="Loại hình" hint={credits !== undefined ? `${credits} tín chỉ, ${plannedHours(splitCode(code)?.number ?? "", credits)} giờ theo quy định` : kinds.length > 1 ? `Môn này có ${kinds.join(", ")}, chưa đoán được từ mã lớp. Chọn đúng loại để lấy số tín chỉ.` : "Dùng cho phiếu kê khối lượng của học kỳ"}><KindSelect value={kind} onChange={setKind} /></Field>
         </div>
         <label className="row">
           <span>Mỗi sinh viên được miễn trừ điểm</span>

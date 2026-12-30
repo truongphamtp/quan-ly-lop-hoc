@@ -30,7 +30,7 @@ export function TakeConfigDialog({ c, update, classes, onClose }: ViewProps & { 
       onClose={onClose}
       footer={
         <>
-          <button onClick={onClose}>Huỷ</button>
+          <button className="quiet" onClick={onClose}>Huỷ</button>
           <button
             className="primary"
             disabled={!from || !Object.values(use).some(Boolean)}

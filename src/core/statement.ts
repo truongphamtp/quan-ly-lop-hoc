@@ -1,5 +1,6 @@
 /** Phiếu kê khối lượng của một học kỳ: mẫu KL 05 (giảng dạy, hướng dẫn) và KL 06 (chấm bài). */
-import { cellRef, creditInfo, defaultHeader, hoursOf, type PageCells } from "./logbook";
+import { parseTerm } from "./term";
+import { cellRef, classKind, creditInfo, defaultHeader, hoursOf, type PageCells } from "./logbook";
 import { text } from "./roster";
 import type { ClassRoom, Sheet } from "./types";
 import { plain } from "./util";
@@ -39,13 +40,7 @@ export interface TermInfo {
 }
 
 /** "HK2 2026-2027" → kỳ "2", năm "2026-2027". */
-export function guessTerm(term: string): TermInfo {
-  const y = term.match(/(\d{4}|\d{2})\s*[-–/]\s*(\d{4}|\d{2})/);
-  const full = (s: string) => (s.length === 2 ? `20${s}` : s);
-  const p = plain(term);
-  const n = p.match(/(?:hk|hoc ky|ky)\s*(\d|i{1,3}\b)/)?.[1];
-  return { semester: /\bhe\b/.test(p) ? "Hè" : (n ?? "").toUpperCase(), year: y ? `${full(y[1])}-${full(y[2])}` : "", rows: {} };
-}
+export const guessTerm = (term: string): TermInfo => ({ ...parseTerm(term), rows: {} });
 
 /**
  * Số sinh viên phần mình. Lớp hai người dạy thì chia đôi; người thừa ra được giao cho một trong hai theo mã lớp,
@@ -125,7 +120,7 @@ export function buildRows(classes: ClassRoom[], edits: TermInfo["rows"], member:
     const { credits, hours } = creditInfo(c);
     const planned = e.planned ?? hours ?? nearHours(scheduled);
     const row: Row = {
-      key: `t:${c.id}`, part: groupOf(c.kind), classId: c.id, code, number, classes: h.classCode, subject: h.subject || c.name, what: c.kind ?? "",
+      key: `t:${c.id}`, part: groupOf(classKind(c)), classId: c.id, code, number, classes: h.classCode, subject: h.subject || c.name, what: classKind(c),
       qty: e.qty ?? myShare(c, c.students.filter((s) => s.status === "active").length, m.two, m.owner),
       // Giờ thực tế thường bằng giờ quy định; khác nhau thì người dạy tự sửa.
       planned, actual: e.actual ?? planned, scheduled, credits, date: "", off: !!e.off, two: m.two,

@@ -45,8 +45,8 @@ export function SessionDialog({ c, update, session, onPick, onClose }: ViewProps
       onClose={onClose}
       footer={
         <>
-          <span className="grow">{session && <button onClick={remove}>Xoá buổi…</button>}</span>
-          <button onClick={onClose}>Huỷ</button>
+          <span className="grow">{session && <button className="remove" onClick={remove}>Xoá buổi…</button>}</span>
+          <button className="quiet" onClick={onClose}>Huỷ</button>
           <button className="primary" disabled={!valid} onClick={save}>{session ? "Lưu" : "Thêm buổi"}</button>
         </>
       }

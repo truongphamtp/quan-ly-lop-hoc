@@ -25,7 +25,7 @@ export function AddColumnDialog({ c, update, onClose }: ViewProps & { onClose: (
       onClose={onClose}
       footer={
         <>
-          <button onClick={onClose}>Huỷ</button>
+          <button className="quiet" onClick={onClose}>Huỷ</button>
           <button className="primary" disabled={!ok} onClick={add}>Thêm cột</button>
         </>
       }

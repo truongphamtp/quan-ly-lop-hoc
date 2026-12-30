@@ -97,7 +97,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
           onClose={() => answer(false)}
           footer={
             <>
-              <button onClick={() => answer(false)}>{q.cancel ?? "Không"}</button>
+              <button className="quiet" onClick={() => answer(false)}>{q.cancel ?? "Không"}</button>
               <button autoFocus className={q.danger ? "danger" : "primary"} onClick={() => answer(true)}>{q.ok}</button>
             </>
           }
@@ -183,6 +183,13 @@ export const cellKeys = (table: RefObject<HTMLTableElement | null>, rows: number
   else table.current?.querySelector<HTMLInputElement>(`[data-cell="${next}:${k}"]`)?.focus();
 };
 
+/** Mũi tên lên: mọi nút và khung có biểu tượng này đều để chọn file đưa vào ứng dụng. */
+export const UploadIcon = () => (
+  <svg className="up" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M8 10.5V2.5M4.8 5.5 8 2.3l3.2 3.2M2.5 10.5v3h11v-3" />
+  </svg>
+);
+
 export function FileDrop(p: { onFiles: (f: File[]) => void; multiple?: boolean; children: ReactNode; accept?: string }) {
   const [over, setOver] = useState(false);
   return (
@@ -207,7 +214,7 @@ export function FileDrop(p: { onFiles: (f: File[]) => void; multiple?: boolean; 
           if (f.length) p.onFiles(f);
         }}
       />
-      {dropText(p.children)}
+      <UploadIcon />{dropText(p.children)}
     </label>
   );
 }

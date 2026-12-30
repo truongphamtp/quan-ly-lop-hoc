@@ -4,7 +4,7 @@ import { applyRoster, diffRoster, parseRoster, setStatus, type Roster } from "..
 import type { Student } from "../core/types";
 import { isoToVn, plain, today } from "../core/util";
 import type { ViewProps } from "./App";
-import { Field, FileDrop, Modal, useUi } from "./kit";
+import { Field, FileDrop, Modal, useUi, UploadIcon } from "./kit";
 import { StudentDialog } from "./StudentDialog";
 
 export function StudentsView({ c, update }: ViewProps) {
@@ -32,7 +32,7 @@ export function StudentsView({ c, update }: ViewProps) {
               <td><button className="link" onClick={() => setDetail(s.id)}>{s.last} <b>{s.first}</b></button></td>
               <td className="id">{s.id}</td><td>{s.dob}</td>
               <td className="dim">{s.joined ? isoToVn(s.joined) : "Từ đầu"}</td>
-              <td className="n">{isGone ? <button onClick={() => change(s.id, "active")}>Khôi phục</button> : <button onClick={() => withdraw(s)}>Huỷ lớp</button>}</td>
+              <td className="n">{isGone ? <button onClick={() => change(s.id, "active")}>Khôi phục</button> : <button className="quiet" onClick={() => withdraw(s)}>Huỷ lớp</button>}</td>
             </tr>
           ))}
         </tbody>
@@ -44,7 +44,7 @@ export function StudentsView({ c, update }: ViewProps) {
       <div className="row">
         <input className="grow" type="search" placeholder="Tìm theo tên hoặc mã sinh viên" aria-label="Tìm sinh viên" value={query} onChange={(e) => setQuery(e.target.value)} />
         <button onClick={() => setDialog("add")}>Thêm sinh viên</button>
-        <button className="primary" onClick={() => setDialog("sync")}>Cập nhật từ file…</button>
+        <button className="upload" onClick={() => setDialog("sync")}><UploadIcon />Cập nhật từ file…</button>
       </div>
       <h3>Đang học: {active.length}</h3>
       {table(active, false)}
@@ -68,7 +68,7 @@ function AddStudent({ c, update, onClose }: ViewProps & { onClose: () => void })
       onClose={onClose}
       footer={
         <>
-          <button onClick={onClose}>Huỷ</button>
+          <button className="quiet" onClick={onClose}>Huỷ</button>
           <button className="primary" disabled={!/\d/.test(id) || exists || !s.first.trim()} onClick={() => {
             update((d) => void d.students.push({ id, last: s.last.trim(), first: s.first.trim(), dob: s.dob.trim(), status: "active", joined: joined || undefined }));
             onClose();
@@ -119,7 +119,7 @@ function SyncDialog({ c, update, onClose }: ViewProps & { onClose: () => void })
       footer={
         d && (
           <>
-            <button onClick={onClose}>{nothing ? "Đóng" : "Huỷ"}</button>
+            <button className="quiet" onClick={onClose}>{nothing ? "Đóng" : "Huỷ"}</button>
             {!nothing && <button className="primary" onClick={() => {
               update((x) => applyRoster(x, roster!, { removeMissing, removeSessions, joined }));
               ui.toast(`Đã cập nhật danh sách${d.newSessions.length ? ` và thêm ${d.newSessions.length} buổi vào lịch điểm danh` : ""}.`);

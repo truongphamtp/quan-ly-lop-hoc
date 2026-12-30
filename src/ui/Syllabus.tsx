@@ -60,7 +60,7 @@ export function SyllabusDialog({ c, update, classes, edit, onClose }: ViewProps 
       footer={
         <>
           <span className="grow" />
-          <button onClick={onClose}>Huỷ</button>
+          <button className="quiet" onClick={onClose}>Huỷ</button>
           <button
             className="primary"
             disabled={!s || (!chosen.length && !(content && plan.some(Boolean)))}

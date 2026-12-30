@@ -1,3 +1,4 @@
+import { termKey, termLabel } from "./term";
 import type { ClassRoom, Column, Rules } from "./types";
 import type { Roster } from "./roster";
 import { makeSession, sortSessions } from "./roster";
@@ -200,8 +201,8 @@ export function fromQll(text: string): ClassRoom[] | null {
 export function groupByTerm(classes: ClassRoom[]) {
   const groups = new Map<string, { key: string; term: string; classes: ClassRoom[] }>();
   for (const c of classes) {
-    const key = plain(c.term);
-    if (!groups.has(key)) groups.set(key, { key, term: c.term.trim(), classes: [] });
+    const key = termKey(c.term);
+    if (!groups.has(key)) groups.set(key, { key, term: termLabel(c.term), classes: [] });
     groups.get(key)!.classes.push(c);
   }
   return [...groups.values()];
@@ -217,7 +218,7 @@ export function sortClasses(classes: ClassRoom[], order: string[]) {
 export function moveClass(sorted: ClassRoom[], id: string, target: string, after: boolean): string[] {
   const ids = sorted.map((c) => c.id);
   const moved = sorted.find((c) => c.id === id);
-  const same = sorted.filter((c) => moved && !!c.archived === !!moved.archived && plain(c.term) === plain(moved.term)).map((c) => c.id);
+  const same = sorted.filter((c) => moved && !!c.archived === !!moved.archived && termKey(c.term) === termKey(moved.term)).map((c) => c.id);
   if (id === target || !same.includes(target)) return ids;
   const next = same.filter((x) => x !== id);
   next.splice(next.indexOf(target) + (after ? 1 : 0), 0, id);
