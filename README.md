@@ -37,12 +37,11 @@ Phần đăng nhập chỉ hiện khi bản cài có mã ứng dụng của Goog
 
 Cách đồng bộ: mỗi lớp là một file JSON trong thư mục “Quản lý lớp học” trên Drive. Từng ô dữ liệu mang dấu máy và số thứ tự (`src/core/sync.ts`), nên hai người sửa cùng lúc vẫn gộp được. Phiên đăng nhập nằm trong `google.json` trong thư mục dữ liệu, chỉ tài khoản đang dùng máy đọc được.
 
-### Bản Windows và Microsoft Store
+### Bản Windows
 
-Mỗi lần đẩy mã lên `main`, **Actions → Tạo bản cài Windows** tạo artifact `quan-ly-lop-hoc-windows` gồm:
+**Actions → Tạo bản cài Windows** chạy khi được bấm, tạo artifact `quan-ly-lop-hoc-windows` có `CaiDat-QuanLyLopHoc-<phiên bản>.exe` để cài thẳng lên máy.
 
-- `QuanLyLopHoc-<phiên bản>-store.msix`: nộp lên Partner Center. Gói chưa ký nên không cài trực tiếp được, Microsoft ký khi đăng.
-- `CaiDat-QuanLyLopHoc-<phiên bản>.exe`: cài thẳng lên máy để dùng thử.
+Mặc định không tạo gói cho Microsoft Store. Khi cần thì bật ô **Tạo thêm gói MSIX cho Microsoft Store** để có thêm `QuanLyLopHoc-<phiên bản>-store.msix` nộp lên Partner Center. Gói này chưa ký nên không cài trực tiếp được, Microsoft ký khi đăng.
 
 Tên và mã nhà phát hành nằm trong `src-tauri/windows/store.json`, phải trùng với trang **Product identity** của ứng dụng trên Partner Center. Mỗi lần nộp phải tăng `version` trong `src-tauri/tauri.conf.json`.
 
