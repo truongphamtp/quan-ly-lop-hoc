@@ -121,6 +121,8 @@ export interface ClassRoom {
   kind?: string;
   /** Số tín chỉ sửa tay. Không có thì lấy theo danh mục môn học. */
   credits?: number;
+  /** Đề cương đã dùng, để lớp khác cùng môn lấy lại mà không phải tải file. */
+  syllabus?: import("./syllabus").Syllabus;
   /** Lớp có mấy người dạy. Không có thì suy từ những người đã được chia sẻ lớp. */
   teachers?: 1 | 2;
   /** Thông tin đầu trang sổ đầu bài đã sửa tay. */

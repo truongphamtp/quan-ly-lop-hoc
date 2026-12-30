@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { produce } from "immer";
 import * as api from "../api";
 import { cleanTargets, copyConfig, createClass, defaultRules, makeColumn } from "../core/classroom";
@@ -8,7 +8,7 @@ import type { ClassRoom, Column, Rules } from "../core/types";
 import { ColumnsEditor } from "./ColumnsEditor";
 import { KindSelect } from "./Statement";
 import { Field, FileDrop, Modal, NumInput } from "./kit";
-import { addColumns, applySyllabus, sameSubject, type Syllabus } from "../core/syllabus";
+import { addColumns, applySyllabus, sameSubject, similarClass, type Syllabus } from "../core/syllabus";
 import { readSyllabus } from "./Syllabus";
 import { defaultTerm } from "../core/term";
 import { CodeFields } from "./CodeFields";
@@ -65,15 +65,39 @@ export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassR
       fromSyllabus.current = d.columns.map((x) => x.id).filter((id) => !before.includes(id));
       cleanTargets(d);
     });
+  /** Đề cương đang dùng là của lớp nào cho mượn; null khi người dùng tự tải file. */
+  const [lender, setLender] = useState<ClassRoom | null>(null);
+  /** Người dùng đã tải file riêng hoặc đã bỏ đề cương thì không tự lấy nữa. */
+  const [ownChoice, setOwnChoice] = useState(false);
+  const dropSyllabus = () => {
+    setSyllabus(null);
+    setLender(null);
+    setConfig(produce(config, (d) => {
+      d.columns = d.columns.filter((x) => !fromSyllabus.current.includes(x.id));
+      fromSyllabus.current = [];
+      cleanTargets(d);
+    }));
+  };
+  const similar = ownChoice ? undefined : similarClass(classes, code, kind, term);
+  useEffect(() => {
+    if (ownChoice) return;
+    if (similar) {
+      setSyllabus(similar.syllabus!);
+      setLender(similar);
+      setSyllabusError("");
+      setConfig(withSyllabus(config, similar.syllabus!));
+    } else if (lender) dropSyllabus();
+  }, [similar?.id, ownChoice]);
   const loadSyllabus = async (f: File) => {
     try {
       const s = await readSyllabus(f);
+      setOwnChoice(true);
+      setLender(null);
       setSyllabus(s);
       setSyllabusError("");
       setConfig(withSyllabus(config, s));
       if (!code && s.code) applyCode(s.code);
     } catch (e) {
-      setSyllabus(null);
       setSyllabusError(api.message(e));
     }
   };
@@ -116,6 +140,12 @@ export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassR
         </FileDrop>
         {syllabusError && <div className="note bad">{syllabusError}</div>}
         {syllabus && !sameSubject(syllabus, code) && <div className="note bad">Đề cương là của môn {syllabus.code}, khác với mã lớp {code}. Hãy kiểm tra lại.</div>}
+        {lender && (
+          <div className="note ok row">
+            <span className="grow">Tự lấy đề cương của lớp {lender.code || lender.name}, không cần tải lại.</span>
+            <button className="quiet" onClick={() => { setOwnChoice(true); dropSyllabus(); }}>Không dùng</button>
+          </div>
+        )}
         {syllabus && <div className="note">Đã thêm cột điểm theo đề cương vào bên dưới{syllabus.items.some((x) => x.school) && `, trừ ${syllabus.items.filter((x) => x.school).map((x) => x.name).join(", ")} do trường nhập`}. {syllabus.topics.length > 0 && "Nội dung sổ đầu bài sẽ được điền vào các buổi khi tạo lớp."}</div>}
         <div className="grid2">
           <Field label="Tên môn học"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ví dụ: Thanh toán quốc tế" /></Field>

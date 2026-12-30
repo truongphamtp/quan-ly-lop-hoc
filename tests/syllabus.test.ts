@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createClass, defaultRules, makeColumn } from "../src/core/classroom";
-import { addColumns, applySyllabus, bySchool, parseSyllabus, planContent, previewContent, sameSubject } from "../src/core/syllabus";
+import { addColumns, applySyllabus, bySchool, parseSyllabus, planContent, previewContent, sameSubject, similarClass } from "../src/core/syllabus";
+import { emptyDoc, record, unflatten } from "../src/core/sync";
 
 const C = "\u0007";
 const row = (...cells: string[]) => cells.flatMap((c) => [...c.split("\n"), C]);
@@ -68,5 +69,16 @@ describe("đề cương môn học", () => {
     applySyllabus(c, s, { items: [], content: true, overwrite: true });
     expect(c.sessions[1].content).toBe("A (tiếp theo)");
     expect([sameSubject(s, "ZZZ 999"), sameSubject(s, "IB 404"), sameSubject({ code: "" }, "IB 404")]).toEqual([true, false, true]);
+  });
+
+  it("lớp cùng môn cho mượn đề cương", () => {
+    const s = { code: "ACC 403", title: "", credits: {}, items: [], topics };
+    const make = (code: string, term: string, has = true, archived = false) => ({ ...createClass({ name: code, code, term, kind: "", columns: [], rules: defaultRules(), roster: null }), archived, ...(has && { syllabus: s }) });
+    const all = [make("ACC403F", "HK2 2026-2027", false), make("ACC403B1", "HK2 2026-2027"), make("ACC403D", "HK1 2026-2027", true, true), make("ACC403B", "HK2 2026-2027"), make("IB404SA", "HK2 2026-2027")];
+    const from = (code: string, kind: string, list = all, term = "HK2 2026-2027") => similarClass(list, code, kind, term)?.code;
+    expect([from("ACC403H", "LEC"), from("ACC403H1", "LAB"), from("ACC404B", "LEC"), from("ACC", ""), from("IB 404", "LEC")]).toEqual(["ACC403B", "ACC403B1", undefined, undefined, "IB404SA"]);
+    // Lớp đã lưu trữ chỉ cho mượn trong cùng năm học.
+    expect([from("ACC403H", "LEC", [all[2]]), from("ACC403H", "LEC", [all[2]], "HK1 2027-2028")]).toEqual(["ACC403D", undefined]);
+    expect(unflatten(record(emptyDoc(), all[3], "a", 1), all[3]).syllabus).toEqual(s);
   });
 });

@@ -40,7 +40,7 @@ const META = /^(conflict|device)\//;
 /** Các loại mục bản này hiểu. Loại khác do bản mới hơn ghi thì để nguyên, không coi là đã xoá. */
 const KNOWN = /^(info|rules|logbook|student|session|column|bonus|group|order|mark|grade|ggrade|share|export|subject)\//;
 /** Mục mà hai bên khác nhau thì chọn tự động, không cần hỏi. */
-const QUIET = /^(conflict|device|order|export|info\/createdAt|student\/[^/]+\/group)(\/|$)/;
+const QUIET = /^(conflict|device|order|export|info\/createdAt|subject\/syllabus|student\/[^/]+\/group)(\/|$)/;
 
 export function flatten(c: ClassRoom): Map<string, unknown> {
   const m = new Map<string, unknown>();
@@ -49,6 +49,7 @@ export function flatten(c: ClassRoom): Map<string, unknown> {
   fields(["info"], { name: c.name, code: c.code, term: c.term, createdAt: c.createdAt, kind: c.kind, teachers: c.teachers });
   // Để riêng khỏi “info”: bản cũ không hiểu loại mục này nên giữ nguyên, không xoá mất.
   put(["subject", "credits"], c.credits);
+  put(["subject", "syllabus"], c.syllabus);
   fields(["rules"], c.rules);
   fields(["logbook"], c.logbook);
   for (const [name, list] of LISTS) for (const x of c[list] ?? []) fields([name, x.id], x);
@@ -111,6 +112,7 @@ export function unflatten(doc: Doc, local: { id: string; archived: boolean }): C
   if (tree.has("share")) c.shares = table<number>("share");
   if (flat.info?.kind) c.kind = info("kind");
   if (typeof flat.subject?.credits === "number") c.credits = flat.subject.credits;
+  if (flat.subject?.syllabus) c.syllabus = flat.subject.syllabus as ClassRoom["syllabus"];
   if (flat.info?.teachers) c.teachers = flat.info.teachers as ClassRoom["teachers"];
   if (flat.logbook) c.logbook = { subject: "", subjectCode: "", classCode: "", ...flat.logbook };
   sortSessions(c);

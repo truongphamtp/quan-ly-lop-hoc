@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import * as api from "../api";
 import { defaultHeader, hoursOf } from "../core/logbook";
-import { addColumns, applySyllabus, parseSyllabus, previewContent, sameSubject, type Syllabus } from "../core/syllabus";
+import { classKind } from "../core/logbook";
+import { addColumns, applySyllabus, bySchool, similarClass, parseSyllabus, previewContent, sameSubject, type Syllabus } from "../core/syllabus";
 import type { ClassRoom } from "../core/types";
 import { fmt, isoToVn } from "../core/util";
 import type { ViewProps } from "./App";
@@ -16,9 +17,13 @@ export type EditClass = (id: string, f: (c: ClassRoom) => void) => void;
 /** Lấy cột điểm và nội dung các buổi từ đề cương, xem trước rồi mới ghi vào lớp. */
 export function SyllabusDialog({ c, update, classes, edit, onClose }: ViewProps & { classes: ClassRoom[]; edit: EditClass; onClose: () => void }) {
   const ui = useUi();
-  const [s, setS] = useState<Syllabus | null>(null);
-  const [items, setItems] = useState<{ name: string; weight: number; on: boolean; school: boolean }[]>([]);
-  const [content, setContent] = useState(true);
+  // Mở lại đề cương lớp này đã dùng, chưa có thì mượn của lớp cùng môn.
+  const [lender] = useState(() => (c.syllabus ? undefined : similarClass(classes.filter((x) => x.id !== c.id), c.code, classKind(c), c.term)));
+  const [s, setS] = useState<Syllabus | null>(c.syllabus ?? lender?.syllabus ?? null);
+  const [picked, setPicked] = useState(false);
+  const toItems = (x: Syllabus | null) => (x?.items ?? []).map((i) => ({ ...i, on: !i.school }));
+  const [items, setItems] = useState(() => toItems(s));
+  const [content, setContent] = useState(!s || s.topics.length > 0);
   const [overwrite, setOverwrite] = useState(false);
   const [also, setAlso] = useState<string[]>([]);
   const [error, setError] = useState("");
@@ -27,7 +32,8 @@ export function SyllabusDialog({ c, update, classes, edit, onClose }: ViewProps 
     try {
       const x = await readSyllabus(f);
       setS(x);
-      setItems(x.items.map((i) => ({ ...i, on: !i.school })));
+      setItems(toItems(x));
+      setPicked(true);
       setContent(x.topics.length > 0);
       setError("");
     } catch (e) {
@@ -49,6 +55,8 @@ export function SyllabusDialog({ c, update, classes, edit, onClose }: ViewProps 
     addColumns(cols, chosen);
     return cols;
   }, [c, items]);
+  /** Nhớ cả chỗ người dùng đã sửa, để lớp mượn đề cương được đúng như vậy. */
+  const kept = (): Syllabus => ({ ...s!, items: items.filter((x) => x.name.trim()).map((x) => ({ name: x.name.trim(), weight: x.weight, school: !x.on })) });
   const sum = after.reduce((t, x) => t + x.weight, 0);
   const setItem = (i: number, patch: Partial<(typeof items)[number]>) => setItems(items.map((x, j) => (j === i ? { ...x, ...patch } : x)));
 
@@ -66,8 +74,8 @@ export function SyllabusDialog({ c, update, classes, edit, onClose }: ViewProps 
             disabled={!s || (!chosen.length && !(content && plan.some(Boolean)))}
             onClick={() => {
               // Lớp đang mở sửa sau cùng để vẫn hoàn tác được.
-              for (const id of also) edit(id, (d) => applySyllabus(d, s!, { items: guest(id) ? [] : items.filter((x) => x.on && x.name.trim()), content, overwrite }));
-              update((d) => applySyllabus(d, s!, { items: chosen, content, overwrite }));
+              for (const id of also) edit(id, (d) => applySyllabus(d, kept(), { items: guest(id) ? [] : items.filter((x) => x.on && x.name.trim()), content, overwrite }));
+              update((d) => applySyllabus(d, kept(), { items: chosen, content, overwrite }));
               ui.toast(also.length ? `Đã điền theo đề cương cho ${also.length + 1} lớp.` : "Đã điền theo đề cương. Bấm “Hoàn tác” nếu muốn quay lại.");
               onClose();
             }}
@@ -82,6 +90,7 @@ export function SyllabusDialog({ c, update, classes, edit, onClose }: ViewProps 
           {s ? <b>{[s.code, s.title].filter(Boolean).join(" – ") || "Đã đọc đề cương"}. Bấm để chọn file khác.</b> : "Kéo file đề cương (.doc, .docx) vào đây, hoặc bấm để chọn"}
         </FileDrop>
         {error && <div className="note bad">{error}</div>}
+        {s && !picked && <div className="note ok">{lender ? `Đang dùng đề cương của lớp ${lender.code || lender.name}, không cần tải lại.` : "Đây là đề cương lớp này đã dùng."} Muốn dùng đề cương khác thì chọn file ở trên.</div>}
         {s && !sameSubject(s, subjectOf(c)) && <div className="note bad">Đề cương này là của môn {s.code}, còn lớp đang mở là {subjectOf(c)}. Hãy kiểm tra lại trước khi điền.</div>}
         {s && guest(c.id) && <div className="note">Lớp này do người khác chia sẻ nên chỉ điền nội dung sổ đầu bài, không đổi cột điểm.</div>}
         {s && !guest(c.id) && (
@@ -94,7 +103,7 @@ export function SyllabusDialog({ c, update, classes, edit, onClose }: ViewProps 
                 <TextInput className="grow" label="Tên cột" value={x.name} onChange={(v) => setItem(i, { name: v })} />
                 <NumInput label={`Trọng số ${x.name}`} value={x.weight} min={0} max={100} onChange={(v) => setItem(i, { weight: v! })} />
                 <span className="dim">%</span>
-                {x.school && <small>Trường nhập</small>}
+                {x.school && bySchool(x.name, false) && <small>Trường nhập</small>}
               </div>
             ))}
             {items.length > 0 && <small>Điểm thi cuối kỳ do trường nhập nên không chọn sẵn. Cột lớp đã có thì chỉ đổi trọng số, điểm đã nhập còn nguyên.</small>}

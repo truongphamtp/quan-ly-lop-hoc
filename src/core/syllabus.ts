@@ -1,7 +1,8 @@
 /** Đề cương môn học: nhận ra cơ cấu điểm và chương trình học, rồi chia nội dung vào từng buổi. */
 import { makeColumn } from "./classroom";
-import { CONTENT_FITS, creditInfo, hoursOf } from "./logbook";
+import { classKind, CONTENT_FITS, creditInfo, defaultHeader, hoursOf } from "./logbook";
 import { findSubject, splitCode } from "./subjects";
+import { parseTerm } from "./term";
 import type { ClassRoom, Column } from "./types";
 import { plain } from "./util";
 
@@ -203,6 +204,7 @@ export interface ApplyOptions {
 }
 
 export function applySyllabus(c: ClassRoom, s: Syllabus, o: ApplyOptions) {
+  c.syllabus = s;
   addColumns(c.columns, o.items);
   if (o.content) previewContent(c, s.topics, o.overwrite).forEach((t, i) => void (t && (c.sessions[i].content = t)));
   // Môn không có trong danh mục của ứng dụng thì lấy số tín chỉ ghi trong đề cương.
@@ -217,4 +219,19 @@ export function applySyllabus(c: ClassRoom, s: Syllabus, o: ApplyOptions) {
 export function sameSubject(s: Pick<Syllabus, "code">, subjectCode: string) {
   const x = splitCode(subjectCode);
   return !s.code || !x || `${x.code} ${x.number}` === s.code;
+}
+
+/**
+ * Lớp có thể cho mượn đề cương: cùng môn, cùng loại hình (LAB không dùng nội dung của LEC), đang dạy hoặc cùng năm học.
+ * `classes` xếp lớp mới trước nên lớp gần nhất được chọn; ưu tiên lớp đang dạy.
+ */
+export function similarClass(classes: ClassRoom[], code: string, kind: string, term: string): ClassRoom | undefined {
+  const x = splitCode(code);
+  if (!x?.number) return undefined;
+  const year = parseTerm(term).year;
+  const found = classes.filter((c) => {
+    const k = classKind(c);
+    return !!c.syllabus && defaultHeader(c, "").subjectCode === `${x.code} ${x.number}` && (!k || !kind || k === kind) && (!c.archived || (!!year && parseTerm(c.term).year === year));
+  });
+  return found.find((c) => !c.archived) ?? found[0];
 }
