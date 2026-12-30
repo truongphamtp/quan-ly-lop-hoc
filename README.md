@@ -5,7 +5,7 @@
 ## Dùng ứng dụng
 
 1. **Tạo lớp**: kéo file `DiemDanh_….xls` vào, đặt các cột điểm. Tên cột nên giống trên hệ thống.
-2. **Quy định & cài đặt**: mức trừ khi vắng, muộn, số lần nghỉ được miễn cho mỗi sinh viên, thứ tự và tỷ lệ các cột nhận điểm cộng.
+2. **Quy định & cài đặt**: mức trừ khi vắng, muộn, số lần nghỉ được miễn cho mỗi sinh viên, thứ tự và tỷ lệ các cột nhận điểm cộng. Lớp mới mặc định không miễn trừ và không dùng điểm cộng.
 3. **Điểm danh**: chỉ bấm vào người vắng, muộn, có phép. Nút `+` để cộng điểm.
 4. **Bảng điểm**: gõ hoặc dán điểm từ Excel. Bấm vào tên để xem cách tính.
 5. **Sinh viên → Cập nhật từ file**: khi có người huỷ hoặc thêm vào lớp, hoặc lịch có buổi bổ sung. Buổi mới tự vào lịch điểm danh, buổi đổi giờ trong ngày được giữ nguyên dữ liệu.

@@ -38,7 +38,15 @@ export function AttendanceView({ c, update }: ViewProps) {
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState("");
   const [only, setOnly] = useState(false);
-  const [points, setPoints] = useState(1);
+  // Nhiều người không dùng điểm cộng nên mặc định là 0 và ẩn cột; đã đặt thì nhớ cho lớp này.
+  const [points, changePoints] = useState(() => {
+    const saved = localStorage.getItem(`diem-cong:${c.id}`);
+    return saved !== null ? Number(saved) || 0 : c.bonuses.filter((b) => b.sessionId).pop()?.points ?? 0;
+  });
+  const setPoints = (v: number) => {
+    changePoints(v);
+    localStorage.setItem(`diem-cong:${c.id}`, String(v));
+  };
   const [reason, setReason] = useState("Phát biểu");
   const [detail, setDetail] = useState("");
   const [editSession, setEditSession] = useState<"new" | "edit" | null>(null);
@@ -65,6 +73,7 @@ export function AttendanceView({ c, update }: ViewProps) {
     for (const b of c.bonuses) if (b.sessionId === session?.id) m.set(b.studentId, (m.get(b.studentId) ?? 0) + b.points);
     return m;
   }, [c.bonuses, session?.id]);
+  const showPlus = points > 0 || sessionBonus.size > 0;
   const count = (m: Mark) => active.filter((s) => marks[s.id] === m).length;
 
   const setMark = (sid: string, m: Mark | null) =>
@@ -154,10 +163,10 @@ export function AttendanceView({ c, update }: ViewProps) {
               <span className="grow">
                 <b>{isoToVn(session.date)}</b> {session.time} · {active.length - count("absent") - count("excused")}/{active.length} có mặt · {count("late")} muộn · {count("absent")} vắng · {count("excused")} có phép
               </span>
-              <span className="dim extra">Mỗi lần bấm + cộng</span>
-              <span className="extra"><NumInput label="Số điểm cộng mỗi lần bấm" value={points} min={0.1} max={100} onChange={(v) => setPoints(v!)} /></span>
-              <input className="extra" aria-label="Lý do cộng điểm" placeholder="Lý do" style={{ width: 130 }} value={reason} onChange={(e) => setReason(e.target.value)} />
-              {team && <button disabled={!present.length} title="Người vắng và có phép không được cộng" onClick={bonusAll}>Cộng cả nhóm</button>}
+              <span className="dim extra">{points > 0 ? "Mỗi lần bấm + cộng" : "Điểm cộng mỗi lần (0 là không dùng)"}</span>
+              <span className="extra"><NumInput label="Số điểm cộng mỗi lần bấm" value={points} min={0} max={100} onChange={(v) => setPoints(v!)} /></span>
+              {points > 0 && <input className="extra" aria-label="Lý do cộng điểm" placeholder="Lý do" style={{ width: 130 }} value={reason} onChange={(e) => setReason(e.target.value)} />}
+              {points > 0 && team && <button disabled={!present.length} title="Người vắng và có phép không được cộng" onClick={bonusAll}>Cộng cả nhóm</button>}
             </div>
             <div className="bar row extra" key={session.id}>
               <span className="dim">Địa điểm</span>
@@ -170,7 +179,7 @@ export function AttendanceView({ c, update }: ViewProps) {
             </div>
             <div className="scroll">
               <table className="roll">
-                <thead><tr><th className="n">STT</th><th>Họ tên</th>{grouped && <th>Nhóm</th>}<th>Mã sinh viên</th><th>Buổi này</th><th>Điểm cộng</th><th>Cả kỳ</th></tr></thead>
+                <thead><tr><th className="n">STT</th><th>Họ tên</th>{grouped && <th>Nhóm</th>}<th>Mã sinh viên</th><th>Buổi này</th>{showPlus && <th>Điểm cộng</th>}<th>Cả kỳ</th></tr></thead>
                 <tbody>
                   {shown.map((s, row) => {
                     const a = summary.get(s.id)!;
@@ -193,14 +202,14 @@ export function AttendanceView({ c, update }: ViewProps) {
                             </span>
                           )}
                         </td>
-                        <td className="plusses">
+                        {showPlus && <td className="plusses">
                           <button className="icon" aria-label={`Bớt điểm cộng ${name}`} disabled={!plus} onClick={() => update((d) => {
                             const last = d.bonuses.map((b) => b.studentId === s.id && b.sessionId === session.id).lastIndexOf(true);
                             if (last >= 0) d.bonuses.splice(last, 1);
                           })}>−</button>
                           <span className={plus ? "final plus" : "dim"}>{plus ? `+${fmt(plus)}` : "0"}</span>
-                          <button className="icon" aria-label={`Cộng điểm ${name}`} onClick={() => update((d) => void d.bonuses.push({ id: newId(), studentId: s.id, sessionId: session.id, points, reason: reason.trim() }))}>+</button>
-                        </td>
+                          <button className="icon" aria-label={`Cộng điểm ${name}`} disabled={!points} onClick={() => update((d) => void d.bonuses.push({ id: newId(), studentId: s.id, sessionId: session.id, points, reason: reason.trim() }))}>+</button>
+                        </td>}
                         <td>
                           {a.absent + a.late + a.excused === 0 ? <span className="dim">Đủ</span> : (
                             <span className={c.rules.warnAt > 0 && a.actual >= c.rules.warnAt ? "tag absent" : "dim"}>

@@ -18,7 +18,7 @@ export const defaultRules = (): Rules => ({
   base: 10,
   absent: 1,
   excused: 0,
-  freeAbsences: 1,
+  freeAbsences: 0,
   latePerAbsence: 2,
   lateRemainder: "ignore",
   warnAt: 3,

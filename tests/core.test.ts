@@ -24,7 +24,7 @@ function make(ids = ["101", "102", "103"]): ClassRoom {
   const cc = makeColumn("Chuyên cần", 10, "attendance");
   const gk = makeColumn("Giữa kỳ", 30);
   const bt = makeColumn("Bài tập", 15);
-  const rules = defaultRules();
+  const rules = { ...defaultRules(), freeAbsences: 1 };
   rules.bonusTargets = [{ columnId: gk.id, rate: 0.5 }, { columnId: bt.id, rate: 1 }];
   return createClass({ name: "Lớp thử", code: "IB404F", term: "", roster: roster(ids), columns: [cc, gk, bt], rules });
 }
@@ -80,6 +80,10 @@ describe("danh sách lớp", () => {
     expect(c1.sessions.map((s) => s.date)).toEqual(["2026-12-31", "2027-01-07", "2027-02-20"]);
     expect(diffRoster(c0, roster(["101", "102", "103"], [])).goneSessions).toEqual([]);
   });
+});
+
+it("lớp mới không miễn trừ và không dùng điểm cộng", () => {
+  expect(defaultRules()).toMatchObject({ freeAbsences: 0, bonusTargets: [] });
 });
 
 describe("chuyên cần", () => {
@@ -356,7 +360,7 @@ it("lấy thiết lập từ lớp khác mà không mất điểm đã nhập", 
   expect(c.columns.map((x) => [x.name, x.weight, x.kind])).toEqual([["Chuyên cần", 15, "attendance"], ["thường kỳ", 20, "average"], ["giữa kỳ", 25, "average"], ["Dự án", 30, "manual"]]);
   expect(c.columns[1].id).toBe(often.id);
   expect(c.columns[1].parts.map((p) => [p.id === "p2" ? "trùng mã" : p.name, p.weight, !!p.byGroup])).toEqual([["bài 1", 1, false], ["Bài 2", 2, true], ["Bài 3", 1, false]]);
-  expect(c.rules).toMatchObject({ absent: 1, freeAbsences: 1, decimals: 2, bonusTargets: [{ columnId: mid.id, rate: 0.5 }] });
+  expect(c.rules).toMatchObject({ absent: 1, freeAbsences: 0, decimals: 2, bonusTargets: [{ columnId: mid.id, rate: 0.5 }] });
   takeConfig(c, from, { columns: false, attendance: true, bonus: false });
   expect(c.rules).toMatchObject({ absent: 2, freeAbsences: 3 });
   expect(JSON.stringify(c.grades)).toBe(grades);

@@ -9,7 +9,7 @@ import { Field, Modal, NumInput, TextInput } from "./kit";
 
 /** Toàn bộ thông tin của một sinh viên và cách tính ra từng điểm. */
 export function StudentDialog({ c, update, id, onClose }: ViewProps & { id: string; onClose: () => void }) {
-  const [points, setPoints] = useState(1);
+  const [points, setPoints] = useState(0);
   const [reason, setReason] = useState("");
   const s = c.students.find((x) => x.id === id);
   if (!s) return null;
@@ -81,9 +81,9 @@ export function StudentDialog({ c, update, id, onClose }: ViewProps & { id: stri
             </div>
           ))}
           <div className="row">
-            <NumInput label="Số điểm cộng" value={points} min={0.1} max={100} onChange={(v) => setPoints(v!)} />
+            <NumInput label="Số điểm cộng" value={points} min={0} max={100} onChange={(v) => setPoints(v!)} />
             <input className="grow" placeholder="Lý do" aria-label="Lý do" value={reason} onChange={(e) => setReason(e.target.value)} />
-            <button onClick={() => { update((d) => void d.bonuses.push({ id: newId(), studentId: id, sessionId: null, points, reason: reason.trim() })); setReason(""); }}>Thêm điểm cộng</button>
+            <button disabled={!points} onClick={() => { update((d) => void d.bonuses.push({ id: newId(), studentId: id, sessionId: null, points, reason: reason.trim() })); setReason(""); }}>Thêm điểm cộng</button>
           </div>
         </div>
         <div className="card stack">

@@ -77,7 +77,7 @@ export function SettingsView({ c, update, classes, edit, onDelete }: ViewProps &
             <h3>Điểm cộng</h3>
             <small>Cộng vào cột đầu tiên cho đến khi đủ điểm tối đa, phần dư chuyển sang cột tiếp theo. Cột đã xuất không nhận thêm.</small>
           </div>
-          {!r.bonusTargets.length && <div className="note">Chưa chọn cột nào nên điểm cộng chưa được tính vào điểm.</div>}
+          {!r.bonusTargets.length && (c.bonuses.length ? <div className="note">Chưa chọn cột nào nên điểm cộng đã ghi chưa được tính vào điểm.</div> : <span className="dim">Đang không dùng. Chỉ cần chọn cột nếu bạn có cộng điểm.</span>)}
           {r.bonusTargets.map((t, i) => {
             const name = c.columns.find((x) => x.id === t.columnId)!.name;
             return (
