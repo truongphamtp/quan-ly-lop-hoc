@@ -41,7 +41,9 @@ button:focus-visible, input:focus, select:focus, .drop:focus-within { box-shadow
 
 .app { display: flex; height: 100%; }
 .side { width: 230px; flex: none; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 14px 10px; }
-.side h2 { padding: 0 8px 10px; }
+.sidehead { padding: 0 0 8px 8px; }
+.sidetoggle { flex: none; line-height: 0; } .top .sidetoggle, .showside .sidetoggle { margin-left: -7px; }
+.app.noside .side { display: none; } .showside { padding: 14px 20px 0; }
 .side nav { flex: 1; overflow: auto; }
 .side nav button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px; margin-bottom: 2px; white-space: normal; }
 .side nav button:hover { background: var(--line); }
@@ -142,7 +144,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } fieldset > * + * { 
 .gridteacher { display: grid; grid-template-columns: repeat(4, 1fr); grid-gap: 12px 16px; }
 .edit > * + * { margin-left: 0; }
 .kind select { width: 100%; margin-bottom: 8px; }
-.toptitle { padding-bottom: 14px; }
+.toptitle { padding-bottom: 14px; } .top.row > .sidetoggle { margin-bottom: 14px; }
 .side nav button.report { color: var(--accent); padding: 5px 8px; } .side nav button.report.on { color: var(--on-accent); }
 textarea { font: inherit; color: inherit; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px; resize: vertical; -webkit-user-select: text; user-select: text; }
 textarea:focus { box-shadow: 0 0 0 2px var(--accent); }
@@ -181,7 +183,8 @@ button.back, button.small { display: none; }
   .side nav button { padding: 13px 10px; } .side nav button.report { padding: 10px; }
   .side nav button.on, .side nav button.report.on { background: none; color: var(--text); } .side nav button.report.on { color: var(--accent); }
   .main { height: 100%; }
-  .app.home .main, .app:not(.home) .side { display: none; }
+  .app.home .side { display: flex; } .app.home .main, .app:not(.home) .side { display: none; }
+  .sidetoggle, .showside { display: none; }
   button.back { display: block; border: 0; background: none; padding: 8px 8px 8px 0; color: var(--accent); flex: none; }
   .top { padding: 6px 12px 0; } .toptitle { padding-bottom: 0; } .top.row { padding-bottom: 6px; }
   .top h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

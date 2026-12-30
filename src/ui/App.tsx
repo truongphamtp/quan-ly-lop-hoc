@@ -85,6 +85,28 @@ function useBack(home: boolean, goHome: () => void) {
   }, []);
 }
 
+/** Ẩn hoặc hiện cột danh sách lớp trên màn hình rộng, nhớ cho lần mở sau. */
+function useSide() {
+  const [hidden, setHidden] = useState(() => localStorage.getItem("an-cot-lop") === "1");
+  useEffect(() => localStorage.setItem("an-cot-lop", hidden ? "1" : "0"), [hidden]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "b") return;
+      e.preventDefault();
+      if (!e.repeat && !document.querySelector(".modal")) setHidden((h) => !h);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  const label = hidden ? "Hiện cột lớp học" : "Ẩn cột lớp học";
+  const button = (
+    <button className="icon sidetoggle" aria-label={label} title={`${label} (${/Mac/.test(navigator.platform) ? "⌘B" : "Ctrl+B"})`} onClick={() => setHidden(!hidden)}>
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="2" y="3" width="14" height="12" rx="2.5" /><path d="M7 3v12" /></svg>
+    </button>
+  );
+  return { hidden, button };
+}
+
 /** Lớp hiện khi mở ứng dụng: ưu tiên học kỳ chưa lưu trữ. */
 const firstOpen = (all: ClassRoom[]) => all.find((c) => !c.archived)?.id ?? "";
 
@@ -110,6 +132,8 @@ function Shell() {
   /** Điện thoại hiện hoặc danh sách lớp, hoặc lớp đang mở. Màn hình rộng luôn hiện cả hai. */
   const [home, setHome] = useState(true);
   useBack(home, () => setHome(true));
+  const side = useSide();
+  const showSide = side.hidden && side.button;
   // Xoay hoặc gập máy từ màn hình rộng: giữ lớp đang mở thay vì nhảy về danh sách. Cùng điều kiện với style.css.
   useEffect(() => {
     const small = window.matchMedia("(max-width: 900px), (max-height: 500px)");
@@ -272,10 +296,10 @@ function Shell() {
 
   return (
     <CloudProvider value={cloud}>
-    <div className={"app" + (home ? " home" : "")}>
+    <div className={"app" + (home ? " home" : "") + (side.hidden ? " noside" : "")}>
       <datalist id="terms">{groupByTerm(classes).filter((g) => g.term).map((g) => <option key={g.key} value={g.term} />)}</datalist>
       <aside className="side">
-        <h2>Lớp học</h2>
+        <div className="sidehead row"><h2 className="grow">Lớp học</h2>{side.button}</div>
         <nav>
           {groups.map((g) => (
             <section key={g.key}>
@@ -315,13 +339,14 @@ function Shell() {
         )}
         {report ? (
           <>
-            <div className="top row"><button className="back" onClick={() => history.back()}>‹ Lớp</button><h1 className="toptitle">Phiếu kê khối lượng <span className="dim">{termName(report.term)}</span></h1></div>
+            <div className="top row">{showSide}<button className="back" onClick={() => history.back()}>‹ Lớp</button><h1 className="toptitle">Phiếu kê khối lượng <span className="dim">{termName(report.term)}</span></h1></div>
             <StatementView key={report.key} termKey={report.key} term={report.term} classes={report.classes} edit={editClass} />
           </>
         ) : c ? (
           <>
             <div className="top">
               <div className="row">
+                {showSide}
                 <button className="back" onClick={() => history.back()}>‹ Lớp</button>
                 <h1 className="grow">{c.name} {c.code && c.code !== c.name && <span className="dim">{c.code}</span>}</h1>
                 {c.archived && <span className="tag">Học kỳ đã lưu trữ</span>}
@@ -351,11 +376,14 @@ function Shell() {
             {tab === "settings" && <SettingsView key={c.id} c={c} update={update} classes={classes} onDelete={remove} />}
           </>
         ) : (
+          <>
+          {showSide && <div className="showside">{showSide}</div>}
           <div className="empty">
             <h1>{classes.length ? "Chưa có lớp trong học kỳ này" : "Chưa có lớp nào"}</h1>
             <p className="dim">Tải file danh sách từ hệ thống (dạng DiemDanh_….xls) rồi tạo lớp. Ứng dụng sẽ tự lấy sinh viên và lịch học trong file.</p>
             <button className="primary" onClick={() => setDialog("new")}>{classes.length ? "Tạo lớp" : "Tạo lớp đầu tiên"}</button>
           </div>
+          </>
         )}
       </main>
       {dialog === "new" && <NewClassDialog classes={classes} onCreate={add} onClose={() => setDialog(null)} />}
