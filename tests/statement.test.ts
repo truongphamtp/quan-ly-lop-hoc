@@ -72,15 +72,16 @@ describe("phiếu kê khối lượng", () => {
     const many = Array.from({ length: 9 }, (_, i) => cls(`IB404S${i}`, 10 + i));
     const { teaching, grading } = buildRows([...many, cls("MGT396SC", 50, "PRJ")], { "f:ib 404": { date: "2026-07-21" } }, alone);
     const term = { semester: "Hè", year: "2025-2026", rows: {} };
-    const kl05 = fillForm(f.teaching, teaching, t, term, []);
+    const kl05 = fillForm(f.teaching, teaching, t, term);
     expect(kl05.cells).toMatchObject({ A5: "(Học kỳ Hè, Năm học 2025-2026)", C2: "KT", C3: "QTKD", D6: 123, L6: "Thạc sĩ", D7: "Nguyễn A", L7: "0900", D8: "Giảng viên", L8: "Cơ hữu" });
     expect(kl05.sections.map((s) => [s.first, s.last, s.total, s.rows.length])).toEqual([[13, 20, 21, 9], [25, 28, 29, 0], [33, 36, 37, 1]]);
+    expect(kl05.sections.map((s) => s.sums)).toEqual([["F", "G", "H"], ["F", "G", "H"], ["F", "G", "H"]]);
     expect(kl05.sections[0].rows[0]).toEqual({ A: "IB", B: 404, C: "S0", D: expect.any(String), E: "LEC", F: 10, G: 30, H: 30 });
-    const kl06 = fillForm(f.grading, grading, t, term, ["qty"]);
+    const kl06 = fillForm(f.grading, grading, t, term);
     expect(kl06.cells).toMatchObject({ C2: "KT", D8: 123, I8: "Thạc sĩ", D9: "Nguyễn A", I9: "0900", D10: "Giảng viên", I10: "Cơ hữu" });
     expect(kl06.sections[1]).toMatchObject({ first: 31, last: 43, total: 44, sums: ["G"] });
     expect(kl06.sections[1].rows[0]).toMatchObject({ A: "IB", C: "S0", E: "Kết thúc học phần", F: { number: 46224, like: "F31" }, G: 10 });
-    const typed = fillForm(f.grading, grading.map((r) => ({ ...r, date: "21/7/2026" })), t, term, []);
+    const typed = fillForm(f.grading, grading.map((r) => ({ ...r, date: "21/7/2026" })), t, term);
     expect(typed.sections[1].rows[0].F).toEqual({ number: 46224, like: "F31" });
 
     // Ghi thật ra file rồi đọc lại: mỗi phiếu vẫn là một trang tính, dòng thêm vào nằm trong đúng mục.

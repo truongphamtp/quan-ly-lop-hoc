@@ -238,7 +238,7 @@ export interface FormJob {
   sections: { first: number; last: number; total: number; rows: Record<string, PageCells[string]>[]; sums: string[] }[];
 }
 
-export function fillForm(f: FormLayout, rows: Row[], t: Teacher, term: TermInfo, sums: Field[]): FormJob {
+export function fillForm(f: FormLayout, rows: Row[], t: Teacher, term: TermInfo): FormJob {
   const cells: PageCells = { [f.term!.ref]: `(Học kỳ ${term.semester}, Năm học ${term.year})` };
   for (const [k, ref] of Object.entries(f.info) as [Label, string][]) cells[ref] = cell(t[k].trim());
   const column = (c: number) => cellRef(0, c).replace(/\d+$/, "");
@@ -249,7 +249,8 @@ export function fillForm(f: FormLayout, rows: Row[], t: Teacher, term: TermInfo,
       first: s.rows[0] + 1,
       last: s.rows[s.rows.length - 1] + 1,
       total: s.sumRow + 1,
-      sums: sums.map((k) => column(s.cols[k]!)),
+      // KL 06 chỉ có cột Số lượng; KL 05 có thêm hai cột giờ.
+      sums: (["qty", "planned", "actual"] as const).filter((k) => s.cols[k] !== undefined).map((k) => column(s.cols[k]!)),
       rows: rows.filter((r) => !r.off && r.part === i).map((x) =>
         Object.fromEntries((Object.entries(s.cols) as [Field, number][]).map(([k, c]) => {
           if (k === "date") return [column(c), x.date ? day(x.date, cellRef(s.rows[0], c)) : ""];

@@ -91,8 +91,8 @@ export function StatementView({ termKey, term, classes, edit }: { termKey: strin
     try {
       const p = await api.saveForm("statement", `Phieu_ke_${(term || "hoc_ky").replace(/[\s/\\:]+/g, "_")}.xlsx`, [
         // Mẫu KL 05 ghi họ tên bằng chữ in hoa.
-        fillForm(forms.teaching, teaching, { ...profile, lecturer: profile.lecturer.toUpperCase() }, info, []),
-        fillForm(forms.grading, grading, profile, info, ["qty"]),
+        fillForm(forms.teaching, teaching, { ...profile, lecturer: profile.lecturer.toUpperCase() }, info),
+        fillForm(forms.grading, grading, profile, info),
       ]);
       if (p) {
         ui.toast("Đã lưu phiếu kê.");
