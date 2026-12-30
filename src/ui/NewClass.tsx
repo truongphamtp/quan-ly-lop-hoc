@@ -9,7 +9,7 @@ import { ColumnsEditor } from "./ColumnsEditor";
 import { KindSelect } from "./Statement";
 import { Field, FileDrop, Modal, NumInput } from "./kit";
 import { addColumns, applySyllabus, sameSubject, similarClass, type Syllabus } from "../core/syllabus";
-import { readSyllabus } from "./Syllabus";
+import { ModeSelect, readSyllabus, savedMode } from "./Syllabus";
 import { defaultTerm } from "../core/term";
 import { CodeFields } from "./CodeFields";
 import { TermPicker } from "./TermPicker";
@@ -101,10 +101,11 @@ export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassR
       setSyllabusError(api.message(e));
     }
   };
+  const [mode, setMode] = useState(savedMode);
   const create = () => {
     const c = createClass({ name, code, term, roster, kind, ...config });
     // Cột điểm đã nằm trong phần cấu hình ở trên, chỉ còn nội dung các buổi.
-    if (syllabus) applySyllabus(c, syllabus, { items: [], content: true, overwrite: false });
+    if (syllabus) applySyllabus(c, syllabus, { items: [], content: true, overwrite: false, mode });
     onCreate(c);
   };
 
@@ -147,6 +148,7 @@ export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassR
           </div>
         )}
         {syllabus && <div className="note">Đã thêm cột điểm theo đề cương vào bên dưới{syllabus.items.some((x) => x.school) && `, trừ ${syllabus.items.filter((x) => x.school).map((x) => x.name).join(", ")} do trường nhập`}. {syllabus.topics.length > 0 && "Nội dung sổ đầu bài sẽ được điền vào các buổi khi tạo lớp."}</div>}
+        {syllabus && syllabus.topics.length > 0 && <Field label="Nội dung sổ đầu bài" hint={mode === "text" ? "Buổi nào dài quá ô của sổ thì chỉ ghi số chương" : undefined}><ModeSelect value={mode} onChange={setMode} /></Field>}
         <div className="grid2">
           <Field label="Tên môn học"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ví dụ: Thanh toán quốc tế" /></Field>
           <CodeFields value={code} onChange={(v) => applyCode(v)} />

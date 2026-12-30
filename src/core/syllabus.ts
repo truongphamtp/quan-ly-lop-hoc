@@ -16,7 +16,11 @@ export interface Topic {
   hours: number;
   /** Mỗi dòng là một ý của nội dung, thường chỉ có một. */
   lines: string[];
+  /** "Chương 2". Đề cương lưu từ bản 1.2.0 chưa có, khi đó đánh số theo thứ tự. */
+  label?: string;
 }
+/** Ghi vào sổ chỉ số chương, hay nội dung của chương. */
+export type ContentMode = "chapter" | "text";
 export interface Syllabus {
   /** "IB 404", rỗng nếu không thấy. */
   code: string;
@@ -90,6 +94,12 @@ function readItems(lines: string[]): Omit<Item, "school">[] {
   return out;
 }
 
+/** "CONT. 2", "Chương II", "2" → "Chương 2". */
+function readLabel(cell: string | undefined, whole: boolean) {
+  const m = plain(cell ?? "").match(whole ? /^(cont|chuong|bai|phan)? ?(\d{1,2}|[ivx]{1,4})$/ : /^(chuong|bai|phan) (\d{1,2}|[ivx]{1,4})\b/);
+  return m ? `${m[1] === "bai" ? "Bài" : m[1] === "phan" ? "Phần" : "Chương"} ${m[2].toUpperCase()}` : undefined;
+}
+
 function readTopics(lines: string[]): Topic[] {
   const cells = cellsAfter(lines, TOPICS, [SCORES, OUTCOMES]);
   const DURATION = /^(\d+(?:[.,]\d+)?)\s*(gio|tiet|h|hours?|hrs?)\b/;
@@ -107,7 +117,10 @@ function readTopics(lines: string[]): Topic[] {
     const cell = m && cells[i + step];
     if (!cell || time(cell)) return;
     const text = cell.map((l) => l.replace(/^[•\-–+*▪➢\s]+/, "").replace(/[\s;.]+$/, "")).filter((l) => l && !/^\[(text|ref)/i.test(l));
-    if (text.length && number(m[1]) > 0) out.push({ hours: number(m[1]), lines: text });
+    if (text.length && number(m[1]) > 0) {
+      const label = readLabel(text[0], false) ?? readLabel(cells[step > 0 ? i - 1 : i - 2]?.join(" "), true) ?? `Chương ${out.length + 1}`;
+      out.push({ hours: number(m[1]), lines: text, label });
+    }
   });
   return out;
 }
@@ -159,19 +172,23 @@ export function addColumns(columns: Column[], items: Pick<Item, "name" | "weight
   }
 }
 
+const labelOf = (t: Topic, i: number) => t.label ?? `Chương ${i + 1}`;
+const AGAIN = " (tiếp theo)";
+
 /**
  * Nội dung cho từng buổi, theo số giờ của buổi và thời lượng của từng nội dung.
+ * Chế độ "text": buổi nào ghi đủ nội dung thì tràn ô của sổ thì buổi đó chỉ ghi số chương.
  * Tổng giờ của lịch và đề cương lệch nhau thì co giãn đều, nên nội dung nào cũng có buổi.
  */
-export function planContent(hours: number[], topics: Topic[]): string[] {
+export function planContent(hours: number[], topics: Topic[], mode: ContentMode = "text"): string[] {
   const total = topics.reduce((t, x) => t + x.hours, 0);
   const length = hours.map((h) => h || 1);
   const scale = length.reduce((a, b) => a + b, 0) / total;
   let at = 0;
-  const units = topics.flatMap((t) => t.lines.map((text) => {
+  const units = topics.flatMap((t, n) => (mode === "chapter" ? [labelOf(t, n)] : t.lines).map((text, _, all) => {
     const from = at;
-    at += (t.hours * scale) / t.lines.length;
-    return { text, from, to: at };
+    at += (t.hours * scale) / all.length;
+    return { text, label: labelOf(t, n), from, to: at };
   }));
   let start = 0;
   let before: (typeof units)[number] | undefined;
@@ -185,28 +202,55 @@ export function planContent(hours: number[], topics: Topic[]): string[] {
     const again = mine.length === 1 && mine[0] === before;
     before = mine[mine.length - 1];
     const text = mine.map((u) => u.text).join("; ");
-    const more = `${text} (tiếp theo)`;
-    return again && more.length <= CONTENT_FITS ? more : text;
+    if (text.length > CONTENT_FITS) return [...new Set(mine.map((u) => u.label))].join("; ") + (again ? AGAIN : "");
+    return again && text.length + AGAIN.length <= CONTENT_FITS ? text + AGAIN : text;
   });
 }
 
-/** Nội dung sẽ ghi vào từng buổi của lớp. null = buổi đã có nội dung và được giữ nguyên. */
-export function previewContent(c: ClassRoom, topics: Topic[], overwrite: boolean): (string | null)[] {
+/** Nội dung do ứng dụng điền từ đề cương lớp đang dùng, người dùng chưa sửa. */
+function filled(topics: Topic[], content: string) {
+  let left = content.replace(AGAIN, "");
+  const known = topics.flatMap((t, i) => [...t.lines, labelOf(t, i)]).sort((a, b) => b.length - a.length);
+  for (const x of known) left = left.split(x).join("");
+  return !/[^;\s]/.test(left);
+}
+
+/** Buổi có nội dung do người dùng tự viết, nên không tự thay. */
+export const isWritten = (c: ClassRoom, s: ClassRoom["sessions"][number]) => !!s.content?.trim() && !filled(c.syllabus?.topics ?? [], s.content);
+
+/** Kiểu đang ghi trong sổ của lớp; null khi chưa có buổi nào được điền từ đề cương. */
+export function contentMode(c: ClassRoom): ContentMode | null {
+  const auto = c.sessions.filter((s) => s.content?.trim() && c.syllabus && !isWritten(c, s));
+  if (!auto.length) return null;
+  const labels = c.syllabus!.topics.map((t, i) => ({ lines: [], hours: 0, label: labelOf(t, i) }));
+  return auto.every((s) => filled(labels, s.content!)) ? "chapter" : "text";
+}
+
+/** Đổi kiểu ghi cho các buổi đã điền từ đề cương; buổi tự viết và buổi trống giữ nguyên. */
+export function switchContent(c: ClassRoom, mode: ContentMode) {
+  if (!c.syllabus) return;
+  const plan = planContent(c.sessions.map((s) => hoursOf(s).length), c.syllabus.topics, mode);
+  c.sessions.forEach((s, i) => void (s.content?.trim() && !isWritten(c, s) && (s.content = plan[i])));
+}
+
+/** Nội dung sẽ ghi vào từng buổi của lớp. null = buổi đã có nội dung tự viết và được giữ nguyên. */
+export function previewContent(c: ClassRoom, topics: Topic[], overwrite: boolean, mode: ContentMode = "text"): (string | null)[] {
   if (!topics.length) return c.sessions.map(() => null);
-  const plan = planContent(c.sessions.map((s) => hoursOf(s).length), topics);
-  return c.sessions.map((s, i) => (!overwrite && s.content?.trim() ? null : plan[i]));
+  const plan = planContent(c.sessions.map((s) => hoursOf(s).length), topics, mode);
+  return c.sessions.map((s, i) => (!overwrite && isWritten(c, s) ? null : plan[i]));
 }
 
 export interface ApplyOptions {
   items: Pick<Item, "name" | "weight">[];
   content: boolean;
   overwrite: boolean;
+  mode?: ContentMode;
 }
 
 export function applySyllabus(c: ClassRoom, s: Syllabus, o: ApplyOptions) {
-  c.syllabus = s;
   addColumns(c.columns, o.items);
-  if (o.content) previewContent(c, s.topics, o.overwrite).forEach((t, i) => void (t && (c.sessions[i].content = t)));
+  if (o.content) previewContent(c, s.topics, o.overwrite, o.mode).forEach((t, i) => void (t && (c.sessions[i].content = t)));
+  c.syllabus = s;
   // Môn không có trong danh mục của ứng dụng thì lấy số tín chỉ ghi trong đề cương.
   if (creditInfo(c).credits === undefined) {
     const all = Object.values(s.credits);

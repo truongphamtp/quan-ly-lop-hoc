@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import * as api from "../api";
 import { defaultHeader, hoursOf } from "../core/logbook";
 import { classKind } from "../core/logbook";
-import { addColumns, applySyllabus, bySchool, similarClass, parseSyllabus, previewContent, sameSubject, type Syllabus } from "../core/syllabus";
+import { addColumns, applySyllabus, bySchool, similarClass, parseSyllabus, isWritten, previewContent, sameSubject, type ContentMode, type Syllabus } from "../core/syllabus";
 import type { ClassRoom } from "../core/types";
 import { fmt, isoToVn } from "../core/util";
 import type { ViewProps } from "./App";
@@ -11,6 +11,17 @@ import { FileDrop, Modal, NumInput, TextInput, useUi } from "./kit";
 
 export const readSyllabus = async (f: File) => parseSyllabus(await api.readWord(f));
 export const subjectOf = (c: ClassRoom) => defaultHeader(c, "").subjectCode;
+
+/** Kiểu ghi nội dung, nhớ cho lần sau. Mặc định chỉ ghi chương vì luôn vừa ô của sổ. */
+export const savedMode = (): ContentMode => (localStorage.getItem("kieu-noi-dung") === "text" ? "text" : "chapter");
+export function ModeSelect({ value, onChange }: { value: ContentMode; onChange: (m: ContentMode) => void }) {
+  return (
+    <select aria-label="Cách ghi nội dung" value={value} onChange={(e) => { localStorage.setItem("kieu-noi-dung", e.target.value); onChange(e.target.value as ContentMode); }}>
+      <option value="chapter">Chỉ ghi chương (Chương 1, Chương 2…)</option>
+      <option value="text">Ghi nội dung của chương</option>
+    </select>
+  );
+}
 
 export type EditClass = (id: string, f: (c: ClassRoom) => void) => void;
 
@@ -25,6 +36,7 @@ export function SyllabusDialog({ c, update, classes, edit, onClose }: ViewProps 
   const [items, setItems] = useState(() => toItems(s));
   const [content, setContent] = useState(!s || s.topics.length > 0);
   const [overwrite, setOverwrite] = useState(false);
+  const [mode, setMode] = useState(savedMode);
   const [also, setAlso] = useState<string[]>([]);
   const [error, setError] = useState("");
 
@@ -42,10 +54,10 @@ export function SyllabusDialog({ c, update, classes, edit, onClose }: ViewProps 
     }
   };
   const twins = classes.filter((x) => x.id !== c.id && !x.archived && !!subjectOf(c) && subjectOf(x) === subjectOf(c));
-  const plan = useMemo(() => (s ? previewContent(c, s.topics, overwrite) : []), [c, s, overwrite]);
+  const plan = useMemo(() => (s ? previewContent(c, s.topics, overwrite, mode) : []), [c, s, overwrite, mode]);
   const total = s?.topics.reduce((t, x) => t + x.hours, 0) ?? 0;
   const scheduled = c.sessions.reduce((t, x) => t + hoursOf(x).length, 0);
-  const written = c.sessions.filter((x) => x.content?.trim()).length;
+  const written = c.sessions.filter((x) => isWritten(c, x)).length;
   // Lớp do người khác chia sẻ thì chỉ chủ lớp sửa được cột điểm.
   const links = useCloud().syncer?.links;
   const guest = (id: string) => !!links?.get(id)?.fileId && !links.get(id)!.owned;
@@ -74,8 +86,8 @@ export function SyllabusDialog({ c, update, classes, edit, onClose }: ViewProps 
             disabled={!s || (!chosen.length && !(content && plan.some(Boolean)))}
             onClick={() => {
               // Lớp đang mở sửa sau cùng để vẫn hoàn tác được.
-              for (const id of also) edit(id, (d) => applySyllabus(d, kept(), { items: guest(id) ? [] : items.filter((x) => x.on && x.name.trim()), content, overwrite }));
-              update((d) => applySyllabus(d, kept(), { items: chosen, content, overwrite }));
+              for (const id of also) edit(id, (d) => applySyllabus(d, kept(), { items: guest(id) ? [] : items.filter((x) => x.on && x.name.trim()), content, overwrite, mode }));
+              update((d) => applySyllabus(d, kept(), { items: chosen, content, overwrite, mode }));
               ui.toast(also.length ? `Đã điền theo đề cương cho ${also.length + 1} lớp.` : "Đã điền theo đề cương. Bấm “Hoàn tác” nếu muốn quay lại.");
               onClose();
             }}
@@ -121,10 +133,12 @@ export function SyllabusDialog({ c, update, classes, edit, onClose }: ViewProps 
             ) : (
               <>
                 <small>{s.topics.length} nội dung, {fmt(total)} giờ. Lịch của lớp có {c.sessions.length} buổi, {scheduled} giờ{c.sessions.length > 0 && total !== scheduled && ", nên thời lượng được chia lại cho vừa lịch"}.</small>
+                <label className="row"><span>Cách ghi</span><ModeSelect value={mode} onChange={setMode} /></label>
+                {mode === "text" && <small>Buổi nào ghi đủ nội dung mà dài quá ô của sổ thì chỉ ghi số chương.</small>}
                 {written > 0 && (
                   <label className="row">
                     <input type="checkbox" checked={overwrite} disabled={!content} onChange={(e) => setOverwrite(e.target.checked)} />
-                    <span>Ghi đè cả {written} buổi đã có nội dung</span>
+                    <span>Ghi đè cả {written} buổi bạn đã tự viết nội dung</span>
                   </label>
                 )}
                 {content && c.sessions.length > 0 && (

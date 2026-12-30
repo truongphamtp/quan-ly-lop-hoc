@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createClass, defaultRules, makeColumn } from "../src/core/classroom";
-import { addColumns, applySyllabus, bySchool, parseSyllabus, planContent, previewContent, sameSubject, similarClass } from "../src/core/syllabus";
+import { addColumns, applySyllabus, bySchool, parseSyllabus, planContent, contentMode, previewContent, sameSubject, similarClass, switchContent } from "../src/core/syllabus";
 import { emptyDoc, record, unflatten } from "../src/core/sync";
 
 const C = "\u0007";
@@ -18,12 +18,12 @@ describe("đề cương môn học", () => {
       { name: "Chuyên cần", weight: 10, school: false }, { name: "Kiểm tra Giữa kỳ", weight: 15, school: false },
       { name: "Đồ án nhóm", weight: 20, school: false }, { name: "Kiểm tra Cuối kỳ", weight: 55, school: true },
     ]);
-    expect(s.topics).toEqual([[6, "Mở đầu"], [14, "Phần chính"], [6, "Phần áp dụng"], [4, "Phần ôn tập"]].map(([hours, t]) => ({ hours, lines: [t] })));
+    expect(s.topics).toEqual([[6, "Mở đầu"], [14, "Phần chính"], [6, "Phần áp dụng"], [4, "Phần ôn tập"]].map(([hours, t], i) => ({ hours, lines: [t], label: `Chương ${i + 1}` })));
   });
 
   it("nhận các cách trình bày khác", () => {
     const s = parseSyllabus(["DTE-IT 152 - HƯỚNG NGHIỆP 2", "Nội dung chi tiết", ...row("STT", "Nội dung", "Số tiết"), ...row("1", "- Ý một;\n- Ý hai", "4 tiết"), ...row("2", "Ý ba", "2,5 tiết"), "Hình thức đánh giá", "1. Chuyên cần: 20%", "2. Bài tập nhóm: 30 %", "3. Kiểm tra kết thúc học phần: 50%", "Mục tiêu", "Đạt 80%"]);
-    expect(s.topics).toEqual([{ hours: 4, lines: ["Ý một", "Ý hai"] }, { hours: 2.5, lines: ["Ý ba"] }]);
+    expect(s.topics).toEqual([{ hours: 4, lines: ["Ý một", "Ý hai"], label: "Chương 1" }, { hours: 2.5, lines: ["Ý ba"], label: "Chương 2" }]);
     // Môn hướng nghiệp: giảng viên nhập cả điểm kết thúc học phần.
     expect(s.items).toEqual([{ name: "Chuyên cần", weight: 20, school: false }, { name: "Bài tập nhóm", weight: 30, school: false }, { name: "Kết thúc học phần", weight: 50, school: false }]);
     expect(() => parseSyllabus(["Một văn bản khác", "có 10%"])).toThrow();
@@ -80,5 +80,27 @@ describe("đề cương môn học", () => {
     // Lớp đã lưu trữ chỉ cho mượn trong cùng năm học.
     expect([from("ACC403H", "LEC", [all[2]]), from("ACC403H", "LEC", [all[2]], "HK1 2027-2028")]).toEqual(["ACC403D", undefined]);
     expect(unflatten(record(emptyDoc(), all[3], "a", 1), all[3]).syllabus).toEqual(s);
+  });
+
+  it("chỉ ghi chương hoặc ghi nội dung, không tràn ô", () => {
+    const long = [{ hours: 3, lines: ["a".repeat(60)], label: "Chương 1" }, { hours: 3, lines: ["b".repeat(60)], label: "Chương 2" }, { hours: 2, lines: ["c".repeat(120)], label: "Chương 3" }];
+    expect(planContent([2, 2, 2, 2], long, "chapter")).toEqual(["Chương 1", "Chương 1; Chương 2", "Chương 2 (tiếp theo)", "Chương 3"]);
+    expect(planContent([2, 2, 2, 2], long, "text")).toEqual(["a".repeat(60), "Chương 1; Chương 2", "b".repeat(60) + " (tiếp theo)", "Chương 3"]);
+    // Đề cương lưu từ bản 1.2.0 chưa có số chương.
+    expect(planContent([2, 2], [{ hours: 2, lines: ["x"] }, { hours: 2, lines: ["y"] }], "chapter")).toEqual(["Chương 1", "Chương 2"]);
+
+    const c = createClass({ name: "x", code: "ZZZ999A", term: "", kind: "LEC", columns: [], rules: defaultRules(), roster: { code: "", problems: [], students: [], sessions: [1, 2, 3, 4].map((d) => ({ date: `2027-01-0${d}`, time: "13:00-15:00" })) } });
+    const now = () => c.sessions.map((x) => x.content);
+    c.sessions[3].content = "tự viết";
+    expect(contentMode(c)).toBe(null);
+    applySyllabus(c, { code: "ZZZ 999", title: "", credits: {}, items: [], topics }, { items: [], content: true, overwrite: false, mode: "text" });
+    const text = now();
+    expect([contentMode(c), text[3]]).toEqual(["text", "tự viết"]);
+    switchContent(c, "chapter");
+    expect(contentMode(c)).toBe("chapter");
+    expect(now().slice(0, 3).every((x) => x!.startsWith("Chương"))).toBe(true);
+    c.sessions[0].content = "Chương 1, làm bài tập";
+    switchContent(c, "text");
+    expect(now()).toEqual(["Chương 1, làm bài tập", text[1], text[2], "tự viết"]);
   });
 });

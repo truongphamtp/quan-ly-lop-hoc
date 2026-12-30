@@ -4,7 +4,8 @@ import { buildPages, CAMPUSES, CONTENT_FITS, creditInfo, DAY_PARTS, dayPart, def
 import type { ClassRoom, Session } from "../core/types";
 import { isoToVn } from "../core/util";
 import type { ViewProps } from "./App";
-import { SyllabusDialog, type EditClass } from "./Syllabus";
+import { contentMode, switchContent } from "../core/syllabus";
+import { ModeSelect, SyllabusDialog, type EditClass } from "./Syllabus";
 import { accept, Field, NumInput, TextInput, useUi, UploadIcon } from "./kit";
 
 export function LogbookView({ c, update, classes, edit: editClass }: ViewProps & { classes: ClassRoom[]; edit: EditClass }) {
@@ -35,6 +36,7 @@ export function LogbookView({ c, update, classes, edit: editClass }: ViewProps &
 
   const h = defaultHeader(c, lecturer ?? "");
   const credit = creditInfo(c);
+  const mode = contentMode(c);
   const scheduled = c.sessions.reduce((t, s) => t + hoursOf(s).length, 0);
   const setHead = (k: "subject" | "subjectCode" | "classCode", v: string) =>
     update((d) => void (d.logbook = { subject: h.subject, subjectCode: h.subjectCode, classCode: h.classCode, [k]: v }));
@@ -126,6 +128,7 @@ export function LogbookView({ c, update, classes, edit: editClass }: ViewProps &
           {tooLong > 0 && ` ${tooLong} nội dung dài hơn ${CONTENT_FITS} ký tự, có thể không vừa ô khi in.`}
         </span>
         <label className="row"><input type="checkbox" checked={onlyTaken} onChange={(e) => setOnlyTaken(e.target.checked)} /><span>Chỉ các buổi đã điểm danh</span></label>
+        {mode && <ModeSelect value={mode} onChange={(m) => update((d) => switchContent(d, m))} />}
         <button className="upload" onClick={() => setSyllabus(true)}><UploadIcon />Điền theo đề cương…</button>
         {source && <button title="Chép địa điểm và phòng sang các buổi còn trống có cùng thứ và cùng giờ" onClick={fillPlaces}>Điền địa điểm cho buổi cùng thứ</button>}
       </div>
