@@ -88,6 +88,11 @@ export async function readWorkbook(file: File): Promise<Sheet[]> {
   const buf = await file.arrayBuffer();
   return useDev ? dev("read-all", buf) : invoke("read_workbook", { bytes: Array.from(new Uint8Array(buf)) });
 }
+/** Các đoạn văn của file Word (.doc, .docx). */
+export async function readWord(file: File): Promise<string[]> {
+  const buf = await file.arrayBuffer();
+  return useDev ? dev("word", buf) : invoke("read_word", { bytes: Array.from(new Uint8Array(buf)) });
+}
 export async function saveForm(form: Form, name: string, sheets: ({ sheet: string; pages: PageCells[] } | FormJob)[]): Promise<string | null> {
   return useDev ? dev(`form/${form}`, JSON.stringify({ name, sheets })) : invoke("save_form", { form, name, sheets });
 }

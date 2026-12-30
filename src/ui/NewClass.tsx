@@ -8,6 +8,8 @@ import type { ClassRoom, Column, Rules } from "../core/types";
 import { ColumnsEditor } from "./ColumnsEditor";
 import { KindSelect } from "./Statement";
 import { Field, FileDrop, Modal, NumInput } from "./kit";
+import { addColumns, applySyllabus, sameSubject, type Syllabus } from "../core/syllabus";
+import { readSyllabus } from "./Syllabus";
 
 export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassRoom[]; onCreate: (c: ClassRoom) => void; onClose: () => void }) {
   const [roster, setRoster] = useState<Roster | null>(null);
@@ -48,6 +50,37 @@ export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassR
     }
   };
 
+  const [syllabus, setSyllabus] = useState<Syllabus | null>(null);
+  const [syllabusError, setSyllabusError] = useState("");
+  /** Mã các cột do đề cương thêm vào, để chọn lại file khác thì bỏ cột của file cũ. */
+  const fromSyllabus = useRef<string[]>([]);
+  const withSyllabus = (base: typeof config, s: Syllabus) =>
+    produce(base, (d) => {
+      d.columns = d.columns.filter((x) => !fromSyllabus.current.includes(x.id));
+      const before = d.columns.map((x) => x.id);
+      addColumns(d.columns, s.items.filter((x) => !x.school));
+      fromSyllabus.current = d.columns.map((x) => x.id).filter((id) => !before.includes(id));
+      cleanTargets(d);
+    });
+  const loadSyllabus = async (f: File) => {
+    try {
+      const s = await readSyllabus(f);
+      setSyllabus(s);
+      setSyllabusError("");
+      setConfig(withSyllabus(config, s));
+      if (!code && s.code) applyCode(s.code);
+    } catch (e) {
+      setSyllabus(null);
+      setSyllabusError(api.message(e));
+    }
+  };
+  const create = () => {
+    const c = createClass({ name, code, term, roster, kind, ...config });
+    // Cột điểm đã nằm trong phần cấu hình ở trên, chỉ còn nội dung các buổi.
+    if (syllabus) applySyllabus(c, syllabus, { items: [], content: true, overwrite: false });
+    onCreate(c);
+  };
+
   return (
     <Modal
       wide
@@ -57,7 +90,7 @@ export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassR
         <>
           <span className="grow dim">{!roster && "Có thể tạo lớp trống rồi thêm danh sách sau."}</span>
           <button onClick={onClose}>Huỷ</button>
-          <button className="primary" disabled={!name.trim()} onClick={() => onCreate(createClass({ name, code, term, roster, kind, ...config }))}>Tạo lớp</button>
+          <button className="primary" disabled={!name.trim()} onClick={create}>Tạo lớp</button>
         </>
       }
     >
@@ -71,6 +104,16 @@ export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassR
         </FileDrop>
         {error && <div className="note bad">{error}</div>}
         {roster?.problems.map((p) => <div className="note" key={p}>{p}</div>)}
+        <FileDrop accept=".doc,.docx" onFiles={([f]) => loadSyllabus(f)}>
+          {syllabus ? (
+            <b>Đề cương {syllabus.code || syllabus.title}: {syllabus.items.length} mục đánh giá, {syllabus.topics.length} nội dung. Bấm để chọn file khác.</b>
+          ) : (
+            "Kéo đề cương môn học (.doc, .docx) vào đây, hoặc bấm để chọn. Không bắt buộc"
+          )}
+        </FileDrop>
+        {syllabusError && <div className="note bad">{syllabusError}</div>}
+        {syllabus && !sameSubject(syllabus, code) && <div className="note bad">Đề cương là của môn {syllabus.code}, khác với mã lớp {code}. Hãy kiểm tra lại.</div>}
+        {syllabus && <div className="note">Đã thêm cột điểm theo đề cương vào bên dưới{syllabus.items.some((x) => x.school) && `, trừ ${syllabus.items.filter((x) => x.school).map((x) => x.name).join(", ")} do trường nhập`}. {syllabus.topics.length > 0 && "Nội dung sổ đầu bài sẽ được điền vào các buổi khi tạo lớp."}</div>}
         <div className="grid2">
           <Field label="Tên lớp"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ví dụ: Thanh toán quốc tế" /></Field>
           <Field label="Mã lớp"><input value={code} onChange={(e) => applyCode(e.target.value)} /></Field>
@@ -89,7 +132,8 @@ export function NewClassDialog({ classes, onCreate, onClose }: { classes: ClassR
               onChange={(e) => {
                 setSource(e.target.value);
                 const from = classes.find((c) => c.id === e.target.value);
-                setConfig(from ? copyConfig(from) : { columns: [makeColumn("Chuyên cần", 10, "attendance")], rules: defaultRules() });
+                const base = from ? copyConfig(from) : { columns: [makeColumn("Chuyên cần", 10, "attendance")], rules: defaultRules() };
+                setConfig(syllabus ? withSyllabus(base, syllabus) : base);
               }}
             >
               <option value="">Tạo mới</option>

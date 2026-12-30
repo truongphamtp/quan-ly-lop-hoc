@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import * as api from "../api";
-import { buildPages, CAMPUSES, creditInfo, DAY_PARTS, dayPart, defaultHeader, HOURS, hoursOf, presentCount, readLayout, weekday, type Layout } from "../core/logbook";
-import type { Session } from "../core/types";
+import { buildPages, CAMPUSES, CONTENT_FITS, creditInfo, DAY_PARTS, dayPart, defaultHeader, HOURS, hoursOf, presentCount, readLayout, weekday, type Layout } from "../core/logbook";
+import type { ClassRoom, Session } from "../core/types";
 import { isoToVn } from "../core/util";
 import type { ViewProps } from "./App";
+import { SyllabusDialog, type EditClass } from "./Syllabus";
 import { accept, Field, NumInput, TextInput, useUi } from "./kit";
 
-/** Ô nội dung trong mẫu cao hai dòng, mỗi dòng khoảng 40 ký tự. */
-const CONTENT_FITS = 78;
-
-export function LogbookView({ c, update }: ViewProps) {
+export function LogbookView({ c, update, classes, edit: editClass }: ViewProps & { classes: ClassRoom[]; edit: EditClass }) {
+  const [syllabus, setSyllabus] = useState(false);
   const ui = useUi();
   const [lecturer, setLecturer] = useState<string | null>(null);
   const [layout, setLayout] = useState<Layout | null>(null);
@@ -102,6 +101,7 @@ export function LogbookView({ c, update }: ViewProps) {
 
   return (
     <div className="view stack">
+      {syllabus && <SyllabusDialog c={c} update={update} classes={classes} edit={editClass} onClose={() => setSyllabus(false)} />}
       {error && <div className="note bad">Không dùng được mẫu sổ đầu bài: {error}</div>}
       {layout && layout.problems.length > 0 && <div className="note"><ul>{layout.problems.map((p) => <li key={p}>{p}</li>)}</ul></div>}
       <div className="card">
@@ -126,6 +126,7 @@ export function LogbookView({ c, update }: ViewProps) {
           {tooLong > 0 && ` ${tooLong} nội dung dài hơn ${CONTENT_FITS} ký tự, có thể không vừa ô khi in.`}
         </span>
         <label className="row"><input type="checkbox" checked={onlyTaken} onChange={(e) => setOnlyTaken(e.target.checked)} /><span>Chỉ các buổi đã điểm danh</span></label>
+        <button onClick={() => setSyllabus(true)}>Điền theo đề cương…</button>
         {source && <button title="Chép địa điểm và phòng sang các buổi còn trống có cùng thứ và cùng giờ" onClick={fillPlaces}>Điền địa điểm cho buổi cùng thứ</button>}
       </div>
       <div className="tablebox">

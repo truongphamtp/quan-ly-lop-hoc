@@ -23,6 +23,7 @@ function devSheets(): Plugin {
         try {
           if (req.url === "/read") return void res.end(run("read", body));
           if (req.url === "/read-all") return void res.end(run("read-all", body));
+          if (req.url === "/word") return void res.end(run("word", body));
           if (req.url?.startsWith("/template/")) return void res.end(`{"custom":false,"sheets":${run("read-all", readFileSync(template(req.url)))}}`);
           const dir = join(process.env.DEV_OUT ?? "node_modules/.dev-out");
           mkdirSync(dir, { recursive: true });

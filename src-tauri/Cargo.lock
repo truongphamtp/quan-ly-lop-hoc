@@ -3089,6 +3089,7 @@ name = "sheet"
 version = "0.1.0"
 dependencies = [
  "calamine",
+ "cfb",
  "quick-xml 0.37.5",
  "rust_xlsxwriter",
  "serde",

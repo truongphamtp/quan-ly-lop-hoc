@@ -4,6 +4,8 @@ import { creditsOf, findSubject, plannedHours, splitCode } from "./subjects";
 import { plain } from "./util";
 
 export const CAMPUSES = ["HKN", "NVL", "PT", "PVT", "QT", "Online"];
+/** Ô nội dung trong mẫu cao hai dòng, mỗi dòng khoảng 40 ký tự. */
+export const CONTENT_FITS = 78;
 export const HOURS = [1, 2, 3, 4, 5];
 export type DayPart = "morning" | "afternoon" | "evening";
 export const DAY_PARTS: Record<DayPart, string> = { morning: "Sáng", afternoon: "Chiều", evening: "Tối" };

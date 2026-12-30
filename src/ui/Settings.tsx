@@ -7,11 +7,13 @@ import type { ViewProps } from "./App";
 import { ShareCard, useCloud } from "./cloud";
 import { ColumnsEditor } from "./ColumnsEditor";
 import { Field, NumInput, TextInput, useUi } from "./kit";
+import { SyllabusDialog, type EditClass } from "./Syllabus";
 import { TakeConfigDialog } from "./TakeConfig";
 
-export function SettingsView({ c, update, classes, onDelete }: ViewProps & { classes: ClassRoom[]; onDelete: () => void }) {
+export function SettingsView({ c, update, classes, edit, onDelete }: ViewProps & { classes: ClassRoom[]; edit: EditClass; onDelete: () => void }) {
   const ui = useUi();
   const [taking, setTaking] = useState(false);
+  const [syllabus, setSyllabus] = useState(false);
   const r = c.rules;
   const link = useCloud().syncer?.links.get(c.id);
   const guest = !!link?.fileId && !link.owned;
@@ -28,6 +30,10 @@ export function SettingsView({ c, update, classes, onDelete }: ViewProps & { cla
       <div className="settings">
         <ShareCard c={c} />
         <fieldset disabled={guest}>
+        <div className="card row">
+          <span className="grow"><b>Lấy từ đề cương môn học</b><br /><small>Nhận ra các cột điểm và điền nội dung sổ đầu bài từ file Word của đề cương.</small></span>
+          <button onClick={() => setSyllabus(true)}>Chọn đề cương…</button>
+        </div>
         {classes.length > 1 && (
           <div className="card row">
             <span className="grow"><b>Dùng lại thiết lập của lớp khác</b><br /><small>Lấy cột điểm, quy định chuyên cần và điểm cộng, khỏi nhập lại.</small></span>
@@ -109,6 +115,7 @@ export function SettingsView({ c, update, classes, onDelete }: ViewProps & { cla
         </fieldset>
         <Backups c={c} update={update} />
         <button onClick={onDelete}>Xoá lớp này…</button>
+        {syllabus && <SyllabusDialog c={c} update={update} classes={classes} edit={edit} onClose={() => setSyllabus(false)} />}
         {taking && <TakeConfigDialog c={c} update={update} classes={classes} onClose={() => setTaking(false)} />}
       </div>
     </div>

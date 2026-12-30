@@ -147,6 +147,12 @@ fn read_workbook(bytes: Vec<u8>) -> Result<Vec<Sheet>, String> {
     sheet::read_all(&bytes)
 }
 
+/// Các đoạn văn của file Word, để giao diện nhận ra nội dung đề cương.
+#[tauri::command]
+fn read_word(bytes: Vec<u8>) -> Result<Vec<String>, String> {
+    sheet::read_word(&bytes)
+}
+
 #[tauri::command]
 fn load_profile(store: State<Store>) -> Result<String, String> {
     store.profile()
@@ -286,7 +292,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             load_classes, save_class, delete_class, list_backups, read_sheet, save_sheets, save_text, reveal, take_opened,
-            load_template, set_template, load_profile, save_profile, save_form, read_workbook,
+            load_template, set_template, load_profile, save_profile, save_form, read_workbook, read_word,
             cloud::google_status, cloud::google_sign_in, cloud::google_pick, cloud::google_cancel, cloud::google_sign_out,
             cloud::drive_list, cloud::drive_info, cloud::drive_read, cloud::drive_create, cloud::drive_write,
             cloud::drive_people, cloud::drive_share, cloud::drive_unshare, cloud::load_links, cloud::save_link

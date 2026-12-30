@@ -404,8 +404,8 @@ function Shell() {
             {tab === "students" && <StudentsView key={c.id} c={c} update={update} />}
             {tab === "groups" && <GroupsView key={c.id} c={c} update={update} onGrade={() => { setGradeGroups(true); setTab("grades"); }} />}
             {tab === "export" && <ExportView key={c.id} c={c} update={update} />}
-            {tab === "logbook" && <LogbookView key={c.id} c={c} update={update} />}
-            {tab === "settings" && <SettingsView key={c.id} c={c} update={update} classes={classes} onDelete={remove} />}
+            {tab === "logbook" && <LogbookView key={c.id} c={c} update={update} classes={classes} edit={editClass} />}
+            {tab === "settings" && <SettingsView key={c.id} c={c} update={update} classes={classes} edit={editClass} onDelete={remove} />}
           </>
         ) : (
           <>

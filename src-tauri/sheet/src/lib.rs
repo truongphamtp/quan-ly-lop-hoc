@@ -1,8 +1,10 @@
 //! Đọc file .xls/.xlsx thành lưới ô đơn giản và ghi lưới ô ra .xlsx.
 mod fill;
 mod fit;
+mod word;
 pub use fill::{fill, Page};
 pub use fit::{fit, Section};
+pub use word::read_word;
 
 /// Nội dung điền vào một trang tính của mẫu.
 #[derive(serde::Deserialize)]
