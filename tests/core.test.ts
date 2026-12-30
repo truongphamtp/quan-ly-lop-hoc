@@ -337,7 +337,11 @@ it("bảng điểm danh gửi sinh viên: chỉ buổi đã điểm danh, không
   c.sessions.slice(0, 3).forEach((s) => (s.taken = true));
   const { rows } = attendanceSheet(c);
   expect(rows[0].slice(4, 8)).toEqual(["Buổi 1\n31/12/2026", "Buổi 2\n07/01/2027", "Buổi 3\n09/01/2027", "Vắng"]);
-  expect(rows[1].slice(4)).toEqual(["V*", "V", "M", 2, 0, 1, 0, 9]);
+  expect(rows[1].slice(4)).toEqual(["V*", "V", "M", 2, 0, 1, 9]);
+  expect(rows[0]).not.toContain("Điểm cộng");
+  bonus(c, "101", 2);
+  const plus = attendanceSheet(c).rows;
+  expect([plus[0].slice(-2), plus[1].slice(-2)]).toEqual([["Điểm cộng", "Điểm chuyên cần"], [2, 9]]);
   expect(JSON.stringify(rows)).not.toContain("01/01/2006");
 });
 

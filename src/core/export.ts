@@ -136,16 +136,19 @@ export function recordExport(c: ClassRoom, columnId: string, fill: Fill, fileNam
   c.exports.unshift({ at, columnName: col.name, fileName, count });
 }
 
+/** Lớp không dùng điểm cộng thì các bảng xuất ra không có cột này. */
+const ifBonus = <T>(c: ClassRoom, x: T): T[] => (c.bonuses.length ? [x] : []);
+
 /** Bảng điểm tổng hợp để giảng viên tự lưu, không phải file của hệ thống. */
 export function gradebookSheet(c: ClassRoom): Sheet {
-  const head = ["STT", "Mã sinh viên", "Họ lót", "Tên", "Ngày sinh", "Vắng", "Có phép", "Muộn", "Điểm cộng"];
+  const head = ["STT", "Mã sinh viên", "Họ lót", "Tên", "Ngày sinh", "Vắng", "Có phép", "Muộn", ...ifBonus(c, "Điểm cộng")];
   return {
     name: "Bảng điểm",
     rows: [
       [...head, ...c.columns.flatMap((x) => [...(x.byGroup ? [`${x.name}: % điểm nhóm`] : []), `${x.name} (${x.weight}%)`]), "Tổng tạm tính"],
       ...scoreClass(c).map((s, i): Cell[] => [
         i + 1, s.student.id, s.student.last, s.student.first, s.student.dob,
-        s.attendance.absent, s.attendance.excused, s.attendance.late, s.bonusTotal,
+        s.attendance.absent, s.attendance.excused, s.attendance.late, ...ifBonus(c, s.bonusTotal),
         ...c.columns.flatMap((x) => [
           ...(x.byGroup ? [s.student.group && c.grades[x.id]?.[s.student.id] === undefined ? shareOf(c, x.id, s.student) : null] : []),
           s.cells[x.id].final,
@@ -161,7 +164,7 @@ export function attendanceSheet(c: ClassRoom): Sheet {
   const taken = c.sessions.map((s, i) => ({ s, i })).filter((x) => x.s.taken);
   const code = { absent: "V", excused: "P", late: "M" };
   const rows: Cell[][] = [
-    ["STT", "Mã sinh viên", "Họ lót", "Tên", ...taken.map(({ s, i }) => `Buổi ${i + 1}\n${isoToVn(s.date)}`), "Vắng", "Có phép", "Muộn", "Điểm cộng", "Điểm chuyên cần"],
+    ["STT", "Mã sinh viên", "Họ lót", "Tên", ...taken.map(({ s, i }) => `Buổi ${i + 1}\n${isoToVn(s.date)}`), "Vắng", "Có phép", "Muộn", ...ifBonus(c, "Điểm cộng"), "Điểm chuyên cần"],
     ...scoreClass(c).map(({ student: s, attendance: a, bonusTotal }, n): Cell[] => [
       n + 1, s.id, s.last, s.first,
       ...taken.map(({ s: ses }) => {
@@ -169,7 +172,7 @@ export function attendanceSheet(c: ClassRoom): Sheet {
         const m = c.marks[ses.id]?.[s.id];
         return m ? code[m] + (a.waived.includes(ses.id) ? "*" : "") : null;
       }),
-      a.absent, a.excused, a.late, bonusTotal, round(a.score, 2),
+      a.absent, a.excused, a.late, ...ifBonus(c, bonusTotal), round(a.score, 2),
     ]),
     [],
     [null, "Ghi chú: V = vắng, P = có phép, M = muộn, ô trống = có mặt, * = lần nghỉ được miễn trừ điểm, - = chưa vào lớp."],

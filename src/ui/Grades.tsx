@@ -104,7 +104,7 @@ export function GradesView({ c, update, startByGroup }: ViewProps & { startByGro
                     <small>{fmt(col.weight)}%{col.byGroup && " · theo nhóm"}{col.lock && <> · <button className="link" onClick={() => unlock(col)}>Đã xuất, mở khoá</button></>}</small>
                   </th>,
                 ])}
-                <th className="n part">Điểm cộng<br /><small>cả kỳ</small></th>
+                {c.bonuses.length > 0 && <th className="n part">Điểm cộng<br /><small>cả kỳ</small></th>}
                 <th className="n key">Tổng<br /><small>tạm tính</small></th>
               </tr>
             </thead>
@@ -169,7 +169,7 @@ export function GradesView({ c, update, startByGroup }: ViewProps & { startByGro
                         </td>,
                       ];
                     })}
-                    <td className="n part">{fmt(r.bonusTotal)}{r.bonusLeft > 0 && <><br /><small>dư {fmt(r.bonusLeft)}</small></>}</td>
+                    {c.bonuses.length > 0 && <td className="n part">{fmt(r.bonusTotal)}{r.bonusLeft > 0 && <><br /><small>dư {fmt(r.bonusLeft)}</small></>}</td>}
                     <td className={"n key" + (r.complete ? "" : " dim")}>{fmt(r.total)}</td>
                   </tr>
                 );
