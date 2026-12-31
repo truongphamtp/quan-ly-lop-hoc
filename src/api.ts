@@ -93,6 +93,12 @@ export async function readWord(file: File): Promise<string[]> {
   const buf = await file.arrayBuffer();
   return useDev ? dev("word", buf) : invoke("read_word", { bytes: Array.from(new Uint8Array(buf)) });
 }
+/** File Word thành HTML đơn giản, đã mã hoá mọi chữ nên hiển thị được an toàn. */
+export async function wordHtml(file: File): Promise<string> {
+  return invoke("word_html", { bytes: Array.from(new Uint8Array(await file.arrayBuffer())) });
+}
+/** Giữ lại đề cương cũ trên MyDTU trước khi thay. Trả về đường dẫn file. */
+export const keepSyllabus = (name: string, html: string): Promise<string> => invoke("keep_syllabus", { name, html });
 export async function saveForm(form: Form, name: string, sheets: ({ sheet: string; pages: PageCells[] } | FormJob)[]): Promise<string | null> {
   return useDev ? dev(`form/${form}`, JSON.stringify({ name, sheets })) : invoke("save_form", { form, name, sheets });
 }

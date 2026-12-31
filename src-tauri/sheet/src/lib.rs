@@ -2,9 +2,11 @@
 mod fill;
 mod fit;
 mod word;
+mod word_html;
 pub use fill::{fill, Page};
 pub use fit::{fit, Section};
 pub use word::read_word;
+pub use word_html::word_html;
 
 /// Nội dung điền vào một trang tính của mẫu.
 #[derive(serde::Deserialize)]

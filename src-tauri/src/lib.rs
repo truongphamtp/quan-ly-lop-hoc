@@ -51,6 +51,22 @@ fn sheet_bytes(sheet: Sheet) -> Result<Vec<u8>, String> {
     sheet::write(&sheet)
 }
 
+#[tauri::command]
+fn word_html(bytes: Vec<u8>) -> Result<String, String> {
+    sheet::word_html(&bytes)
+}
+
+/// Cất đề cương đang có trên MyDTU trước khi thay bằng bản mới.
+#[tauri::command]
+fn keep_syllabus(app: AppHandle, name: String, html: String) -> Result<String, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("de-cuong-cu");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let name: String = name.chars().filter(|c| c.is_alphanumeric() || "-_ ".contains(*c)).collect();
+    let path = store::free_path(&dir, &format!("{name}.html"));
+    std::fs::write(&path, format!("<!DOCTYPE html><meta charset=\"utf-8\">{html}")).map_err(|e| format!("Không giữ được đề cương cũ: {e}"))?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 /// Ghi vào chỗ người dùng vừa chọn. Trả về đường dẫn để giao diện mở thư mục.
 #[cfg(not(target_os = "android"))]
 fn put(_app: &AppHandle, to: FilePath, _name: &str, data: &[u8]) -> Result<String, String> {
@@ -299,7 +315,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            load_classes, save_class, delete_class, list_backups, read_sheet, sheet_bytes, save_sheets, save_text, reveal, take_opened,
+            load_classes, save_class, delete_class, list_backups, read_sheet, sheet_bytes, word_html, keep_syllabus, save_sheets, save_text, reveal, take_opened,
             load_template, set_template, load_profile, save_profile, save_form, read_workbook, read_word,
             cloud::google_status, cloud::google_sign_in, cloud::google_pick, cloud::google_cancel, cloud::google_sign_out,
             cloud::drive_list, cloud::drive_info, cloud::drive_read, cloud::drive_create, cloud::drive_write,

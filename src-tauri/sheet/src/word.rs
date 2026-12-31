@@ -5,7 +5,7 @@ use std::io::{Cursor, Read};
 
 /// Phần tử đánh dấu hết một ô của bảng, xen giữa các đoạn văn.
 const CELL: &str = "\u{7}";
-const BAD: &str = "Không đọc được file Word. Hãy mở bằng Word, lưu lại thành .docx rồi thử lại.";
+pub(crate) const BAD: &str = "Không đọc được file Word. Hãy mở bằng Word, lưu lại thành .docx rồi thử lại.";
 /// Đề cương chỉ vài chục trang; giới hạn để file hỏng hay cố ý nén quá lớn không làm đầy bộ nhớ.
 const MAX: u64 = 64 << 20;
 
@@ -24,10 +24,15 @@ pub fn read_word(bytes: &[u8]) -> Result<Vec<String>, String> {
     })
 }
 
-fn docx(bytes: &[u8]) -> Result<Vec<String>, String> {
+pub(crate) fn xml_part(bytes: &[u8], name: &str) -> Result<String, String> {
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| BAD)?;
     let mut xml = String::new();
-    zip.by_name("word/document.xml").map_err(|_| BAD)?.take(MAX).read_to_string(&mut xml).map_err(|_| BAD)?;
+    zip.by_name(name).map_err(|_| BAD)?.take(MAX).read_to_string(&mut xml).map_err(|_| BAD)?;
+    Ok(xml)
+}
+
+fn docx(bytes: &[u8]) -> Result<Vec<String>, String> {
+    let xml = xml_part(bytes, "word/document.xml")?;
     let mut r = Reader::from_str(&xml);
     let (mut out, mut line) = (Vec::new(), String::new());
     let mut in_text = false;
@@ -62,10 +67,10 @@ fn docx(bytes: &[u8]) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-fn u16_at(b: &[u8], i: usize) -> Option<u16> {
+pub(crate) fn u16_at(b: &[u8], i: usize) -> Option<u16> {
     Some(u16::from_le_bytes(b.get(i..i.checked_add(2)?)?.try_into().ok()?))
 }
-fn u32_at(b: &[u8], i: usize) -> Option<usize> {
+pub(crate) fn u32_at(b: &[u8], i: usize) -> Option<usize> {
     Some(u32::from_le_bytes(b.get(i..i.checked_add(4)?)?.try_into().ok()?) as usize)
 }
 
@@ -75,7 +80,8 @@ const CP1252: [char; 32] = [
     '\u{9d}', 'ž', 'Ÿ',
 ];
 
-fn doc(bytes: &[u8]) -> Result<Vec<String>, String> {
+/// Thân văn bản và bảng thuộc tính của file .doc.
+pub(crate) fn streams(bytes: &[u8]) -> Result<(Vec<u8>, Vec<u8>), String> {
     let mut ole = cfb::CompoundFile::open(Cursor::new(bytes)).map_err(|_| BAD)?;
     let mut stream = |name: &str| -> Result<Vec<u8>, String> {
         let mut v = Vec::new();
@@ -91,12 +97,22 @@ fn doc(bytes: &[u8]) -> Result<Vec<String>, String> {
         return Err("File Word có đặt mật khẩu. Hãy bỏ mật khẩu rồi thử lại.".into());
     }
     let table = stream(if flags & 0x0200 != 0 { "/1Table" } else { "/0Table" })?;
-    let units = text(&main, &table).ok_or(BAD)?;
+    Ok((main, table))
+}
+
+fn doc(bytes: &[u8]) -> Result<Vec<String>, String> {
+    let (main, table) = streams(bytes)?;
+    let units: Vec<u16> = pieces(&main, &table).ok_or(BAD)?.into_iter().map(|x| x.0).collect();
     Ok(split(&String::from_utf16_lossy(&units)))
 }
 
-/// Ghép chữ từ bảng các mảnh (piece table), chỉ phần thân văn bản.
-fn text(main: &[u8], table: &[u8]) -> Option<Vec<u16>> {
+/// Ghép hai nửa của ký tự nằm ngoài bảng mã cơ bản.
+pub(crate) fn char_name(high: Option<u16>, u: u16) -> char {
+    char::decode_utf16(high.into_iter().chain([u])).last().and_then(Result::ok).unwrap_or('\u{fffd}')
+}
+
+/// Ghép chữ từ bảng các mảnh (piece table), chỉ phần thân văn bản. Kèm vị trí byte trong file để tra định dạng.
+pub(crate) fn pieces(main: &[u8], table: &[u8]) -> Option<Vec<(u16, usize)>> {
     let length = u32_at(main, 0x4C)?;
     let start = u32_at(main, 0x01A2)?;
     let clx = table.get(start..start.checked_add(u32_at(main, 0x01A6)?)?)?;
@@ -120,13 +136,13 @@ fn text(main: &[u8], table: &[u8]) -> Option<Vec<u16>> {
         let count = to - from;
         if fc & 0x4000_0000 != 0 {
             let p = (fc & 0x3FFF_FFFF) / 2;
-            out.extend(main.get(p..p.checked_add(count)?)?.iter().map(|&b| match b {
-                0x80..=0x9F => CP1252[b as usize - 0x80] as u16,
-                _ => u16::from(b),
+            out.extend(main.get(p..p.checked_add(count)?)?.iter().enumerate().map(|(k, &b)| {
+                let u = if let 0x80..=0x9F = b { CP1252[b as usize - 0x80] as u16 } else { u16::from(b) };
+                (u, p + k)
             }));
         } else {
             let p = fc & 0x3FFF_FFFF;
-            out.extend(main.get(p..p.checked_add(count.checked_mul(2)?)?)?.chunks_exact(2).map(|x| u16::from_le_bytes([x[0], x[1]])));
+            out.extend(main.get(p..p.checked_add(count.checked_mul(2)?)?)?.chunks_exact(2).enumerate().map(|(k, x)| (u16::from_le_bytes([x[0], x[1]]), p + k * 2)));
         }
     }
     Some(out)

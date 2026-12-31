@@ -8,6 +8,8 @@ import { ShareCard, useCloud } from "./cloud";
 import { ColumnsEditor } from "./ColumnsEditor";
 import { Field, NumInput, TextInput, useUi, UploadIcon } from "./kit";
 import { SyllabusDialog, type EditClass } from "./Syllabus";
+import { SyllabusUploadDialog } from "./SyllabusUpload";
+import { mydtu } from "../api";
 import { TakeConfigDialog } from "./TakeConfig";
 import { CodeFields } from "./CodeFields";
 import { TermPicker } from "./TermPicker";
@@ -15,6 +17,7 @@ import { TermPicker } from "./TermPicker";
 export function SettingsView({ c, update, classes, edit, onDelete }: ViewProps & { classes: ClassRoom[]; edit: EditClass; onDelete: () => void }) {
   const ui = useUi();
   const [taking, setTaking] = useState(false);
+  const [sending, setSending] = useState(false);
   const [syllabus, setSyllabus] = useState(false);
   const r = c.rules;
   const link = useCloud().syncer?.links.get(c.id);
@@ -36,6 +39,12 @@ export function SettingsView({ c, update, classes, edit, onDelete }: ViewProps &
           <span className="grow"><b>Lấy từ đề cương môn học</b><br /><small>Nhận ra các cột điểm và điền nội dung sổ đầu bài từ file Word của đề cương.</small></span>
           <button className="upload" onClick={() => setSyllabus(true)}><UploadIcon />Chọn đề cương…</button>
         </div>
+        {mydtu.available && c.code && (
+          <div className="card row">
+            <span className="grow"><b>Đưa đề cương lên MyDTU</b><br /><small>Nhập tỷ lệ điểm, nội dung đề cương, CLO, CONT và bài giảng từ file Word, cho một hoặc nhiều lớp cùng môn.</small></span>
+            <button className="upload" onClick={() => setSending(true)}><UploadIcon />Đưa lên MyDTU…</button>
+          </div>
+        )}
         {classes.length > 1 && (
           <div className="card row">
             <span className="grow"><b>Dùng lại thiết lập của lớp khác</b><br /><small>Lấy cột điểm, quy định chuyên cần và điểm cộng, khỏi nhập lại.</small></span>
@@ -118,6 +127,7 @@ export function SettingsView({ c, update, classes, edit, onDelete }: ViewProps &
         <Backups c={c} update={update} />
         <button className="remove" onClick={onDelete}>Xoá lớp này…</button>
         {syllabus && <SyllabusDialog c={c} update={update} classes={classes} edit={edit} onClose={() => setSyllabus(false)} />}
+        {sending && <SyllabusUploadDialog c={c} classes={classes} onClose={() => setSending(false)} />}
         {taking && <TakeConfigDialog c={c} update={update} classes={classes} onClose={() => setTaking(false)} />}
       </div>
     </div>

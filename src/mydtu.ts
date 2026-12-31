@@ -40,6 +40,8 @@ interface Page {
   /** Ô soạn đề cương đã có trên trang. */
   editor: boolean;
   dates: DateOption[] | null;
+  /** Trang danh sách ghi đã hết hạn nhập đề cương. */
+  syllabusClosed: boolean;
   years: Option[];
   semesters: Option[];
   rows: { cells: string[]; classId: string; semesterId: string }[] | null;
@@ -93,6 +95,7 @@ function readPage(): Page | null {
     editor: !!el("fckNoiDung"),
     className: clean(el("_lblClassName")?.textContent),
     dates: dates && dates.options.length > 1 ? Array.from(dates.options).slice(1).map((o) => ({ text: clean(o.text), facility: o.getAttribute("data") ?? "" })) : null,
+    syllabusClosed: /Hết hạn nhập Đề cương/i.test(document.body.textContent ?? "") && !/Hạn nhập Đề cương bắt đầu/i.test(document.body.textContent ?? ""),
     years: options("_cboNamHoc"),
     semesters: options("_cboHocKy"),
     rows: list && Array.from(list.querySelectorAll("tbody tr")).filter((r) => r.children.length > 2).map((r) => ({
@@ -228,8 +231,8 @@ function attach(name: string, base64: string, note: string): boolean {
   return true;
 }
 
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function call<T>(f: (...a: never[]) => T, ...args: unknown[]): Promise<T | null> {
+export const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export async function call<T>(f: (...a: never[]) => T, ...args: unknown[]): Promise<T | null> {
   const out = JSON.parse(await mydtu.run(`(function(){try{return JSON.stringify((${f})(${args.map((x) => JSON.stringify(x)).join(",")}))}catch(e){return "null"}})()`));
   return (typeof out === "string" ? JSON.parse(out) : out) as T | null;
 }
@@ -248,6 +251,8 @@ export class Visit {
   stopped = false;
   /** Đề cương, file nhập điểm người dùng tự tải trong lúc ứng dụng đang đọc; không được bỏ mất. */
   extra: File[] = [];
+  /** Hạn nhập đề cương đã qua, biết được sau khi mở danh sách lớp. */
+  syllabusClosed = false;
   constructor(private say: (text: string) => void) {}
 
   private async until(ok: (p: Page) => boolean, what: string, seconds = 30): Promise<Page> {
@@ -281,6 +286,7 @@ export class Visit {
     const s = semester(p)!;
     if (!s.on) await this.do({ pick: "semester", value: s.value });
     p = await this.until((x) => x.semesters.some((y) => y.on && y.value === s.value) && !!x.rows, "danh sách lớp");
+    this.syllabusClosed = p.syllabusClosed;
     const found = p.rows!.map((r) => ({ code: tidyCode(r.cells[0]), name: r.cells[1] ?? "", classId: r.classId, semesterId: r.semesterId || s.value }));
     if (found.length && found.every((x) => x.classId)) return found;
 
