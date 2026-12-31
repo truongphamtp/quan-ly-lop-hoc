@@ -1,0 +1,278 @@
+/** Điều khiển cửa sổ MyDTU: mở từng trang người dùng xem được rồi đọc. Không bao giờ bấm nút ghi, xoá hay điểm danh. */
+import { mydtu, readSheet } from "./api";
+import { compact, PlaceBook, readDate, readItem, tidyCode, type CalendarItem, type DateOption, type Fetched } from "./core/mydtu";
+import { parseRoster } from "./core/roster";
+import { parseTerm } from "./core/term";
+import { baseName } from "./core/util";
+
+const CALENDAR = "/sites/index.aspx?p=home_instructorcalendar&functionid=78";
+const CLASSES = "/sites/index.aspx?p=home_studentmanagement_classbysemester&functionid=101";
+const attendance = (id: string, semester: string) => `/sites/index.aspx?p=home_studentmanagement_attendancecheck&classid=${id}&semesterid=${semester}&view=1`;
+
+export interface PortalClass {
+  code: string;
+  name: string;
+  classId: string;
+  semesterId: string;
+}
+
+interface Option {
+  value: string;
+  text: string;
+  on: boolean;
+}
+interface Page {
+  signedIn: boolean;
+  page: string;
+  classId: string;
+  semesterId: string;
+  /** Phần vừa yêu cầu đổi vẫn chưa được trang vẽ lại. */
+  stale: boolean;
+  week: string;
+  items: CalendarItem[];
+  titles: string[];
+  className: string;
+  dates: DateOption[] | null;
+  years: Option[];
+  semesters: Option[];
+  rows: { cells: string[]; classId: string; semesterId: string }[] | null;
+}
+
+/** Chạy bên trong trang MyDTU, nên không được dùng gì ở ngoài hàm. */
+function readPage(): Page | null {
+  if (document.readyState === "loading") return null;
+  const w = window as unknown as Record<string, unknown>;
+  const query = new URLSearchParams(location.search.toLowerCase());
+  const el = <T extends Element>(end: string) => document.querySelector<T>(`[id$="${end}"]`);
+  const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
+  const options = (end: string) => Array.from(el<HTMLSelectElement>(end)?.options ?? []).map((o) => ({ value: o.value, text: clean(o.text), on: o.selected }));
+  const two = (n: number) => String(n).padStart(2, "0");
+  const day = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  const hour = (d: Date) => `${two(d.getHours())}:${two(d.getMinutes())}`;
+
+  const items: CalendarItem[] = [];
+  const box = document.querySelector(".RadScheduler, [id$='_RadScheduler1']");
+  if (box) {
+    try {
+      const all = (w.$find as (id: string) => { get_appointments(): { get_count(): number; getAppointment(i: number): Record<string, () => unknown> } })(box.id).get_appointments();
+      for (let i = 0; i < all.get_count(); i++) {
+        const a = all.getAppointment(i);
+        const [from, to] = [a.get_start() as Date, a.get_end() as Date];
+        items.push({ id: String(a.get_id()), subject: clean(String(a.get_subject())), date: day(from), time: `${hour(from)}-${hour(to)}` });
+      }
+    } catch {
+      items.length = 0;
+      // Thư viện lịch của trang chưa sẵn sàng hoặc đã đổi: đọc dữ liệu nằm trong HTML.
+      for (const s of Array.from(document.scripts)) {
+        const m = (s.textContent ?? "").match(/"appointments":("(?:\\.|[^"\\])*")/);
+        if (!m) continue;
+        items.length = 0;
+        for (const x of JSON.parse(JSON.parse(m[1])) as { id: unknown; subject: string; start: string; end: string }[])
+          items.push({ id: String(x.id), subject: clean(x.subject), date: x.start.slice(0, 10).replace(/\//g, "-"), time: `${x.start.slice(11, 16)}-${x.end.slice(11, 16)}` });
+      }
+    }
+  }
+  const dates = document.querySelector<HTMLSelectElement>("#ddlScheduleTeachingDate");
+  const list = document.querySelector("[id$='_UpdatePanelListOfClassBySemester'] table.tb-chinhsualich");
+  return {
+    signedIn: !/signin/i.test(location.pathname),
+    page: query.get("p") ?? "",
+    classId: query.get("classid") ?? "",
+    semesterId: query.get("semesterid") ?? "",
+    stale: !!document.querySelector("[data-qllh]"),
+    week: clean(document.querySelector(".rsHeader h2")?.textContent),
+    items,
+    titles: Array.from(document.querySelectorAll(".rsApt[title]")).map((x) => clean(x.getAttribute("title"))),
+    className: clean(el("_lblClassName")?.textContent),
+    dates: dates && dates.options.length > 1 ? Array.from(dates.options).slice(1).map((o) => ({ text: clean(o.text), facility: o.getAttribute("data") ?? "" })) : null,
+    years: options("_cboNamHoc"),
+    semesters: options("_cboHocKy"),
+    rows: list && Array.from(list.querySelectorAll("tbody tr")).filter((r) => r.children.length > 2).map((r) => ({
+      cells: Array.from(r.children).map((x) => clean(x.textContent)),
+      classId: r.innerHTML.match(/classid=(\d+)/i)?.[1] ?? "",
+      semesterId: r.innerHTML.match(/semesterid=(\d+)/i)?.[1] ?? "",
+    })),
+  };
+}
+
+type Act = { week: "next" | "prev" | "show" } | { pick: "year" | "semester"; value: string } | { download: "attendance" | "students" };
+
+/** Chạy bên trong trang MyDTU. Chỉ gồm các thao tác xem: đổi tuần, chọn học kỳ, tải danh sách. */
+function act(a: Act): boolean {
+  const mark = (e: Element | null) => e?.setAttribute("data-qllh", "1");
+  const el = <T extends HTMLElement>(end: string) => document.querySelector<T>(`[id$="${end}"]`);
+  if ("week" in a) {
+    const link = document.querySelector<HTMLElement>({ next: "a.rsNextDay", prev: "a.rsPrevDay", show: "a.rsHeaderWeek" }[a.week]);
+    if (!link) return false;
+    mark(document.querySelector(".rsHeader h2"));
+    link.click();
+    return true;
+  }
+  if ("download" in a) {
+    const b = el(a.download === "attendance" ? "_btnDownloadListAttendanceCheck" : "_btnDownload");
+    b?.click();
+    return !!b;
+  }
+  const s = el<HTMLSelectElement>(a.pick === "year" ? "_cboNamHoc" : "_cboHocKy");
+  if (!s) return false;
+  mark(document.querySelector("[id$='_UpdatePanelListOfClassBySemester'] table.tb-chinhsualich"));
+  s.value = a.value;
+  s.dispatchEvent(new Event("change", { bubbles: true }));
+  return true;
+}
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function call<T>(f: (...a: never[]) => T, ...args: unknown[]): Promise<T | null> {
+  const out = JSON.parse(await mydtu.run(`(function(){try{return JSON.stringify((${f})(${args.map((x) => JSON.stringify(x)).join(",")}))}catch(e){return "null"}})()`));
+  return (typeof out === "string" ? JSON.parse(out) : out) as T | null;
+}
+
+export const look = () => call(readPage);
+
+export class Stopped extends Error {}
+export class SignedOut extends Error {
+  constructor() {
+    super("MyDTU đã hết phiên đăng nhập. Hãy đăng nhập lại trong cửa sổ MyDTU rồi thử lại.");
+  }
+}
+
+/** Một lượt lấy dữ liệu; người dùng bấm dừng thì `stopped` thành true. */
+export class Visit {
+  stopped = false;
+  /** Đề cương, file nhập điểm người dùng tự tải trong lúc ứng dụng đang đọc; không được bỏ mất. */
+  extra: File[] = [];
+  constructor(private say: (text: string) => void) {}
+
+  private async until(ok: (p: Page) => boolean, what: string, seconds = 30): Promise<Page> {
+    const end = Date.now() + seconds * 1000;
+    while (Date.now() < end) {
+      if (this.stopped) throw new Stopped("Đã dừng.");
+      const p = await look();
+      if (p && !p.signedIn) throw new SignedOut();
+      if (p && !p.stale && ok(p)) return p;
+      await pause(300);
+    }
+    throw new Error(`MyDTU không trả về ${what}. Trang có thể đang chậm hoặc đã thay đổi.`);
+  }
+  private async do(a: Act) {
+    // Giãn cách giữa các lần yêu cầu, như người dùng tự bấm.
+    await pause(400);
+    return call(act, a);
+  }
+
+  /** Các lớp của giảng viên trong một học kỳ. */
+  async classes(term: string): Promise<PortalClass[]> {
+    this.say("Đang mở danh sách lớp…");
+    const t = parseTerm(term);
+    await mydtu.open(CLASSES);
+    let p = await this.until((x) => x.page.endsWith("classbysemester") && x.years.length > 1, "danh sách năm học");
+    const year = p.years.find((x) => x.text.replace(/\s/g, "").includes(t.year));
+    if (!year) throw new Error(`MyDTU chưa có năm học ${t.year}.`);
+    const semester = (x: Page) => x.semesters.find((o) => parseTerm(o.text).semester === t.semester);
+    if (!year.on) await this.do({ pick: "year", value: year.value });
+    p = await this.until((x) => x.years.some((y) => y.on && y.value === year.value) && !!semester(x), "học kỳ đã chọn");
+    const s = semester(p)!;
+    if (!s.on) await this.do({ pick: "semester", value: s.value });
+    p = await this.until((x) => x.semesters.some((y) => y.on && y.value === s.value) && !!x.rows, "danh sách lớp");
+    const found = p.rows!.map((r) => ({ code: tidyCode(r.cells[0]), name: r.cells[1] ?? "", classId: r.classId, semesterId: r.semesterId || s.value }));
+    if (found.length && found.every((x) => x.classId)) return found;
+
+    // Bảng không kèm mã lớp: lấy từ các buổi trên Lịch dạy.
+    this.say("Đang tìm mã lớp trên Lịch dạy…");
+    await mydtu.open(CALENDAR);
+    p = await this.until((x) => x.page.endsWith("instructorcalendar") && !!x.week, "lịch dạy");
+    const ids = new Map<string, string>();
+    for (let n = 0; ; n++) {
+      for (const x of p.items.map(readItem)) if (x.classId) ids.set(x.code, x.classId);
+      if (n >= 4 || found.every((x) => x.classId || ids.has(compact(x.code)))) break;
+      p = await this.step("next");
+    }
+    return found.map((x) => ({ ...x, classId: x.classId || (ids.get(compact(x.code)) ?? "") }));
+  }
+
+  private async step(way: "next" | "prev") {
+    await this.do({ week: way });
+    const p = await this.until((x) => !!x.week, "lịch dạy của tuần");
+    if (p.items.length) return p;
+    // Tuần trống thật, hoặc trang đã vẽ mà dữ liệu chưa kịp nạp: xem lại một lần.
+    await pause(700);
+    return this.until((x) => !!x.week, "lịch dạy của tuần");
+  }
+
+  /** Danh sách sinh viên và ngày học của một lớp. */
+  async one(c: PortalClass): Promise<Fetched> {
+    this.say(`Đang lấy danh sách lớp ${c.code}…`);
+    this.sort(await mydtu.files()); // danh sách lớp cũ còn sót thì bỏ
+    await mydtu.open(attendance(c.classId, c.semesterId));
+    await this.until((x) => x.page.endsWith("attendancecheck") && x.classId === c.classId && !!x.className, `lớp ${c.code}`);
+    // Ngày dạy được trang tải sau; lớp chưa có lịch thì ô này trống mãi, nên không coi là lỗi.
+    const p = await this.until((x) => !!x.dates, "ngày dạy", 10).catch((e) => {
+      if (e instanceof Stopped || e instanceof SignedOut) throw e;
+      return null;
+    });
+    const dates = (p?.dates ?? []).map(readDate).filter((x) => x !== null);
+    let problem = "";
+    for (const which of ["attendance", "students"] as const) {
+      if (!(await this.do({ download: which }))) continue;
+      const file = await this.file();
+      if (!file) continue;
+      try {
+        const roster = parseRoster(await readSheet(file), file.name);
+        if (!roster.sessions.length) roster.sessions = dates.map(({ date, time }) => ({ date, time }));
+        return { code: c.code, name: c.name, roster: { ...roster, code: c.code }, dates };
+      } catch (e) {
+        problem = ` ${baseName(file.name)}: ${e instanceof Error ? e.message : e}`;
+      }
+    }
+    throw new Error(`Không tải được danh sách sinh viên của lớp ${c.code}.${problem}`);
+  }
+  /** Cất file khác sang `extra`, trả về file danh sách lớp. */
+  private sort(files: File[]): File | undefined {
+    const other = (f: File) => /\.docx?$|^CLASS[_ ]/i.test(f.name);
+    this.extra.push(...files.filter(other));
+    return files.filter((f) => !other(f)).pop();
+  }
+  private async file() {
+    for (let i = 0; i < 60; i++) {
+      if (this.stopped) throw new Stopped("Đã dừng.");
+      const f = this.sort(await mydtu.files());
+      if (f) return f;
+      await pause(400);
+    }
+    return null;
+  }
+
+  /** Xem lịch dạy từng tuần cho đến khi biết phòng của mọi buổi. */
+  async places(list: Fetched[]): Promise<PlaceBook> {
+    const book = new PlaceBook(list);
+    if (!book.missing().length) return book;
+    this.say("Đang đọc phòng và cơ sở trên Lịch dạy…");
+    await mydtu.open(CALENDAR);
+    let p = await this.until((x) => x.page.endsWith("instructorcalendar") && !!x.week, "lịch dạy");
+    const range = (x: Page) => (x.week.match(/\d{1,2}\/\d{1,2}\/\d{4}/g) ?? []).map((d) => d.split("/").reverse().map((n) => n.padStart(2, "0")).join("-"));
+    if (range(p).length !== 2) {
+      await this.do({ week: "show" });
+      p = await this.until((x) => range(x).length === 2, "lịch theo tuần");
+    }
+    const learn = () => {
+      book.learn(p.items);
+      const [a, b] = range(p);
+      if (p.titles.length && !p.items.some((x) => x.date >= a && x.date <= b)) book.learnTitles(p.titles, a, b);
+    };
+    learn();
+    const [start, stop] = range(p);
+    for (const way of ["next", "prev"] as const) {
+      // Quay lại tuần xuất phát trước khi đi ngược về các tuần đã qua.
+      const wanted = () => book.missing().filter((d) => (way === "next" ? d > stop : d < start));
+      for (let n = 0; n < 60 && wanted().length; n++) {
+        const w = wanted();
+        const [a, b] = range(p);
+        if (way === "next" ? a > w[w.length - 1] : b < w[0]) break;
+        p = await this.step(way);
+        learn();
+        this.say(`Đang đọc phòng và cơ sở, tuần ${range(p)[0]?.split("-").reverse().join("/") ?? ""}…`);
+      }
+    }
+    return book;
+  }
+}

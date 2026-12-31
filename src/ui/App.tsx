@@ -11,6 +11,7 @@ import { ExportView } from "./Export";
 import { GradesView } from "./Grades";
 import { FileDrop, Modal, UiProvider, useUi, UploadIcon } from "./kit";
 import { LogbookView } from "./Logbook";
+import { MyDtuDialog, type Taken } from "./MyDtu";
 import { NewClassDialog } from "./NewClass";
 import { SettingsView } from "./Settings";
 import { GroupsView } from "./Groups";
@@ -138,8 +139,10 @@ function Shell() {
   const [tab, setTab] = useState<Tab>("attendance");
   /** Mở bảng điểm ở phần chấm theo nhóm, khi đi từ tab Nhóm sang. */
   const [gradeGroups, setGradeGroups] = useState(false);
-  const [dialog, setDialog] = useState<"new" | "import" | "cloud" | null>(null);
+  const [dialog, setDialog] = useState<"new" | "import" | "cloud" | "mydtu" | null>(null);
   const [past, setPast] = useState<ClassRoom[]>([]);
+  /** File nhập điểm lấy từ MyDTU, chờ mở phần Xuất điểm của lớp. */
+  const [forms, setForms] = useState<Taken["forms"]>([]);
   /** Học kỳ đang mở phiếu kê, theo khoá của groupByTerm. */
   const [statement, setStatement] = useState<string | null>(null);
   const [showOld, setShowOld] = useState(false);
@@ -240,6 +243,16 @@ function Shell() {
     open(n.id);
     setTab("attendance");
     setDialog(null);
+  };
+  const takeMyDtu = (t: Taken) => {
+    setClasses([...t.created, ...latest.current]);
+    t.created.forEach(saver.save);
+    for (const x of t.edits) editClass(x.id, x.edit);
+    setForms((f) => [...f, ...t.forms]);
+    if (!c && t.created.length) open(t.created[0].id);
+    setDialog(null);
+    const changed = new Set(t.edits.map((x) => x.id)).size;
+    ui.toast([t.created.length && `Đã tạo ${t.created.length} lớp`, changed && `đã cập nhật ${changed} lớp`, t.forms.length && `đã nhận ${t.forms.length} file nhập điểm`].filter(Boolean).join(", ").replace(/^đ/, "Đ") + ".");
   };
   const remove = async () => {
     if (!c) return;
@@ -358,6 +371,7 @@ function Shell() {
           ))}
         </nav>
         <button className="primary" onClick={() => setDialog("new")}>Tạo lớp mới</button>
+        {api.mydtu.available && <button onClick={() => setDialog("mydtu")}>Lấy từ MyDTU…</button>}
         <button className="upload" onClick={() => setDialog("import")}><UploadIcon />Mở bản sao lưu…</button>
         <CloudButton onClick={() => setDialog("cloud")} />
       </aside>
@@ -403,7 +417,7 @@ function Shell() {
             {tab === "grades" && <GradesView key={c.id} c={c} update={update} startByGroup={gradeGroups} />}
             {tab === "students" && <StudentsView key={c.id} c={c} update={update} />}
             {tab === "groups" && <GroupsView key={c.id} c={c} update={update} onGrade={() => { setGradeGroups(true); setTab("grades"); }} />}
-            {tab === "export" && <ExportView key={c.id} c={c} update={update} />}
+            {tab === "export" && <ExportView key={c.id} c={c} update={update} incoming={forms.filter((x) => x.id === c.id).map((x) => x.file)} onTaken={() => setForms(forms.filter((x) => x.id !== c.id))} />}
             {tab === "logbook" && <LogbookView key={c.id} c={c} update={update} classes={classes} edit={editClass} />}
             {tab === "settings" && <SettingsView key={c.id} c={c} update={update} classes={classes} edit={editClass} onDelete={remove} />}
           </>
@@ -414,11 +428,13 @@ function Shell() {
             <h1>{classes.length ? "Chưa có lớp trong học kỳ này" : "Chưa có lớp nào"}</h1>
             <p className="dim">Tải file danh sách từ hệ thống (dạng DiemDanh_….xls) rồi tạo lớp. Ứng dụng sẽ tự lấy sinh viên và lịch học trong file.</p>
             <button className="primary" onClick={() => setDialog("new")}>{classes.length ? "Tạo lớp" : "Tạo lớp đầu tiên"}</button>
+            {api.mydtu.available && <button style={{ marginLeft: 8 }} onClick={() => setDialog("mydtu")}>Lấy từ MyDTU…</button>}
           </div>
           </>
         )}
       </main>
       {dialog === "new" && <NewClassDialog classes={classes} onCreate={add} onClose={() => setDialog(null)} />}
+      {dialog === "mydtu" && <MyDtuDialog classes={classes} onTake={takeMyDtu} onClose={() => setDialog(null)} />}
       {dialog === "import" && (
         <Modal title="Mở bản sao lưu" onClose={() => setDialog(null)}>
           <FileDrop accept=".qll,.json" onFiles={async ([f]) => importBackup(await f.text())}>Kéo file sao lưu (.qll) vào đây, hoặc bấm để chọn</FileDrop>

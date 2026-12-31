@@ -57,6 +57,8 @@ export function defaultTerm(latest: string, now = new Date()): string {
   const year = schoolYear(now);
   const last = parseTerm(latest);
   const m = now.getMonth() + 1;
-  const semester = last.year === year && last.semester ? last.semester : m >= FIRST_MONTH ? "1" : m >= 6 ? "Hè" : "2";
+  // Học kỳ 2 của trường bắt đầu từ tuần cuối tháng 12 (năm học 2026-2027: 28/12).
+  const second = m === 12 && now.getDate() >= 25;
+  const semester = last.year === year && last.semester ? last.semester : second ? "2" : m >= FIRST_MONTH ? "1" : m >= 6 ? "Hè" : "2";
   return formatTerm({ semester, year });
 }

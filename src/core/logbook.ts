@@ -4,6 +4,8 @@ import { creditsOf, kindOf, findSubject, plannedHours, splitCode } from "./subje
 import { plain } from "./util";
 
 export const CAMPUSES = ["HKN", "NVL", "PT", "PVT", "QT", "Online"];
+/** Các địa điểm để chọn, thêm nơi đang ghi nếu không nằm trong danh sách (bệnh viện, dã ngoại…). */
+export const campusChoices = (now = "") => (now && !CAMPUSES.includes(now) ? [...CAMPUSES, now] : CAMPUSES);
 /** Ô nội dung trong mẫu cao hai dòng, mỗi dòng khoảng 40 ký tự. */
 export const CONTENT_FITS = 78;
 export const HOURS = [1, 2, 3, 4, 5];

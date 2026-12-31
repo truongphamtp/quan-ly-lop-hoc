@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as api from "../api";
 import { buildSheet, fillTemplate, guessColumn, outputName, parseTemplate, recordExport, type Template } from "../core/export";
 import { fmt } from "../core/util";
@@ -15,7 +15,7 @@ let nextKey = 1;
 
 const ISSUE = { unknown: "Không có trong lớp", withdrawn: "Đã huỷ lớp", missing: "Chưa có điểm", tooHigh: "Vượt mức tối đa" };
 
-export function ExportView({ c, update }: ViewProps) {
+export function ExportView({ c, update, incoming, onTaken }: ViewProps & { incoming: File[]; onTaken: () => void }) {
   const ui = useUi();
   const [items, setItems] = useState<Item[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
@@ -38,6 +38,11 @@ export function ExportView({ c, update }: ViewProps) {
     setErrors(bad);
     setSaved([]);
   };
+
+  // File đã tải trong cửa sổ MyDTU.
+  useEffect(() => {
+    if (incoming.length) void load(incoming).then(onTaken);
+  }, [incoming.length]);
 
   const ready = items.map((it) => {
     const col = c.columns.find((x) => x.id === it.columnId);

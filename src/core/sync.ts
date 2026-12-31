@@ -219,7 +219,7 @@ export const resolve = (doc: Doc, x: Conflict, takeOther: boolean, device: strin
 
 const MARKS: Record<string, string> = { absent: "Vắng", excused: "Có phép", late: "Muộn" };
 const FIELDS: Record<string, string> = {
-  taken: "đã điểm danh", campus: "địa điểm", room: "phòng", content: "nội dung bài giảng", note: "ghi chú", hours: "thứ tự giờ",
+  taken: "đã điểm danh", campus: "địa điểm", room: "phòng", auto: "địa điểm tự điền", content: "nội dung bài giảng", note: "ghi chú", hours: "thứ tự giờ",
   date: "ngày", time: "giờ", name: "tên", weight: "tỷ trọng", max: "điểm tối đa", parts: "các bài", lock: "điểm đã chốt",
   last: "họ lót", first: "tên", dob: "ngày sinh", status: "trạng thái", withdrawn: "ngày huỷ lớp", joined: "ngày vào lớp", term: "học kỳ", kind: "loại hình", teachers: "số người dạy", code: "mã lớp",
   points: "số điểm", reason: "lý do", subject: "tên môn học", subjectCode: "mã môn học", classCode: "lớp", group: "nhóm", topic: "đề tài", leader: "nhóm trưởng", byGroup: "chấm theo nhóm",

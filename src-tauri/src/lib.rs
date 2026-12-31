@@ -1,4 +1,5 @@
 mod cloud;
+mod mydtu;
 mod store;
 
 use serde::{Deserialize, Serialize};
@@ -283,6 +284,7 @@ pub fn run() {
     builder
         .manage(Opened::default())
         .manage(cloud::Cloud::default())
+        .manage(mydtu::Portal::default())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             app.manage(Store::new(app.path().app_data_dir()?));
@@ -295,11 +297,16 @@ pub fn run() {
             load_template, set_template, load_profile, save_profile, save_form, read_workbook, read_word,
             cloud::google_status, cloud::google_sign_in, cloud::google_pick, cloud::google_cancel, cloud::google_sign_out,
             cloud::drive_list, cloud::drive_info, cloud::drive_read, cloud::drive_create, cloud::drive_write,
-            cloud::drive_people, cloud::drive_share, cloud::drive_unshare, cloud::load_links, cloud::save_link
+            cloud::drive_people, cloud::drive_share, cloud::drive_unshare, cloud::load_links, cloud::save_link,
+            mydtu::mydtu_open, mydtu::mydtu_run, mydtu::mydtu_close, mydtu::mydtu_back, mydtu::mydtu_files
         ])
         .build(tauri::generate_context!())
         .expect("không khởi động được ứng dụng")
         .run(|_app, _event| {
+            // Đóng ứng dụng thì đóng luôn cửa sổ MyDTU, nếu không ứng dụng vẫn chạy ngầm.
+            if matches!(&_event, tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } if label == "main") {
+                mydtu::mydtu_close(_app.clone());
+            }
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = _event {
                 open_files(_app, urls.iter().filter_map(|u| u.to_file_path().ok()));

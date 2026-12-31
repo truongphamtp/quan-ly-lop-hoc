@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import * as api from "../api";
-import { buildPages, CAMPUSES, CONTENT_FITS, creditInfo, DAY_PARTS, dayPart, defaultHeader, HOURS, hoursOf, presentCount, readLayout, weekday, type Layout } from "../core/logbook";
+import { buildPages, campusChoices, CONTENT_FITS, creditInfo, DAY_PARTS, dayPart, defaultHeader, HOURS, hoursOf, presentCount, readLayout, weekday, type Layout } from "../core/logbook";
 import type { ClassRoom, Session } from "../core/types";
 import { isoToVn } from "../core/util";
 import type { ViewProps } from "./App";
@@ -155,7 +155,7 @@ export function LogbookView({ c, update, classes, edit: editClass }: ViewProps &
                   <td>
                     <select aria-label={`Địa điểm buổi ${n}`} value={s.campus ?? ""} onChange={(e) => edit(s.id, (x) => void (x.campus = e.target.value))}>
                       <option value="">Chọn…</option>
-                      {CAMPUSES.map((x) => <option key={x}>{x}</option>)}
+                      {campusChoices(s.campus).map((x) => <option key={x}>{x}</option>)}
                     </select>
                   </td>
                   <td className="n">{present.get(s.id) ?? <span className="dim">Chưa có</span>}</td>

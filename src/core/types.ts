@@ -31,6 +31,8 @@ export interface Session {
   /** Thông tin cho sổ đầu bài. */
   campus?: string;
   room?: string;
+  /** Địa điểm và phòng ứng dụng tự điền từ MyDTU; khác với giá trị đang có nghĩa là người dùng đã sửa. */
+  auto?: string;
   content?: string;
   note?: string;
   /** Giờ thứ mấy trong buổi; không có thì suy từ giờ học. */

@@ -8,7 +8,7 @@ import { KindSelect } from "./Statement";
 import * as api from "../api";
 import { attendanceSheet } from "../core/export";
 import { arrange, groupsOf } from "../core/groups";
-import { CAMPUSES } from "../core/logbook";
+import { campusChoices } from "../core/logbook";
 import { groupStart, NumInput, TextInput, useOrder, useUi } from "./kit";
 import { StudentDialog } from "./StudentDialog";
 import { SessionDialog } from "./SessionDialog";
@@ -172,7 +172,7 @@ export function AttendanceView({ c, update }: ViewProps) {
               <span className="dim">Địa điểm</span>
               <select aria-label="Địa điểm" value={session.campus ?? ""} onChange={(e) => update((d) => void (d.sessions.find((s) => s.id === session.id)!.campus = e.target.value))}>
                 <option value="">Chọn…</option>
-                {CAMPUSES.map((x) => <option key={x}>{x}</option>)}
+                {campusChoices(session.campus).map((x) => <option key={x}>{x}</option>)}
               </select>
               <TextInput label="Phòng học" placeholder="Phòng" style={{ width: 80 }} value={session.room ?? ""} onChange={(v) => update((d) => void (d.sessions.find((s) => s.id === session.id)!.room = v))} />
               <TextInput label="Nội dung bài giảng" placeholder="Nội dung bài giảng (cho sổ đầu bài)" className="grow" value={session.content ?? ""} onChange={(v) => update((d) => void (d.sessions.find((s) => s.id === session.id)!.content = v))} />

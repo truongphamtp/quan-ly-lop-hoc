@@ -127,7 +127,7 @@ export function diffRoster(c: ClassRoom, r: Roster): RosterDiff {
     return false;
   });
   const hasData = (s: Session) =>
-    s.taken || !!(s.campus || s.room || s.content || s.note || s.hours) || Object.keys(c.marks[s.id] ?? {}).length > 0 || c.bonuses.some((b) => b.sessionId === s.id);
+    s.taken || ((!!s.campus || !!s.room) && s.auto !== `${s.campus ?? ""}|${s.room ?? ""}`) || !!(s.content || s.note || s.hours) || Object.keys(c.marks[s.id] ?? {}).length > 0 || c.bonuses.some((b) => b.sessionId === s.id);
   return {
     added: r.students.filter((s) => !current.has(s.id)),
     removed,

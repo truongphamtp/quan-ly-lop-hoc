@@ -110,6 +110,24 @@ export function onOpenedFiles(cb: (texts: string[]) => void, fail: (e: unknown) 
   return () => void stop.then((f) => f());
 }
 
+/** File tải về trong cửa sổ MyDTU. */
+const toFile = (x: { name: string; bytes: number[] }) => new File([new Uint8Array(x.bytes)], x.name);
+interface DevPortal {
+  open: (page: string | null) => Promise<void>;
+  run: (js: string) => Promise<string>;
+  files: () => Promise<{ name: string; bytes: number[] }[]>;
+}
+const devPortal = () => (useDev ? (window as unknown as { __mydtu?: DevPortal }).__mydtu : undefined);
+/** Cửa sổ MyDTU, chỉ có trên máy tính. Người dùng tự đăng nhập; ứng dụng chỉ đọc trang đang mở. */
+export const mydtu = {
+  available: !android && (inApp || !!devPortal()),
+  open: async (page: string | null = null): Promise<void> => devPortal()?.open(page) ?? invoke("mydtu_open", { page }),
+  run: async (js: string): Promise<string> => devPortal()?.run(js) ?? invoke("mydtu_run", { js }),
+  files: async (): Promise<File[]> => (await (devPortal()?.files() ?? invoke<{ name: string; bytes: number[] }[]>("mydtu_files"))).map(toFile),
+  back: async (): Promise<void> => void (devPortal() || (await invoke("mydtu_back"))),
+  close: async (): Promise<void> => void (devPortal() || (await invoke("mydtu_close"))),
+};
+
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export interface Person {

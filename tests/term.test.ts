@@ -21,5 +21,6 @@ it("các cách ghi học kỳ cũ được hiểu là một", () => {
 it("học kỳ điền sẵn cho lớp mới", () => {
   expect(defaultTerm("HK2 2026-2027", day("2026-12-30"))).toBe("HK2 2026-2027");
   expect(defaultTerm("HK2 2026-2027", day("2027-08-10"))).toBe("HK1 2027-2028");
-  expect(["2026-12-30", "2027-02-01", "2027-06-15"].map((d) => defaultTerm("", day(d)))).toEqual(["HK1 2026-2027", "HK2 2026-2027", "Hè 2026-2027"]);
+  expect(["2026-12-30", "2027-02-01", "2027-06-15"].map((d) => defaultTerm("", day(d)))).toEqual(["HK2 2026-2027", "HK2 2026-2027", "Hè 2026-2027"]);
+  expect(defaultTerm("", day("2026-12-24"))).toBe("HK1 2026-2027");
 });
