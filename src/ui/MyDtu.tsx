@@ -4,7 +4,7 @@ import { applyPlaces, compact, findClass, looksWrong, readDate, tidyCode, update
 import { createClass, defaultRules, makeColumn } from "../core/classroom";
 import { diffRoster, parseRoster } from "../core/roster";
 import { findSubject, kindOf } from "../core/subjects";
-import { addColumns, applySyllabus, sameSubject, similarClass, type Syllabus } from "../core/syllabus";
+import { addColumns, applySyllabus, hasSyllabus, sameSubject, similarClass, type Syllabus } from "../core/syllabus";
 import { defaultTerm, termLabel } from "../core/term";
 import type { ClassRoom } from "../core/types";
 import { baseName, today } from "../core/util";
@@ -156,7 +156,7 @@ export function MyDtuDialog({ classes, onTake, onClose }: { classes: ClassRoom[]
     if (!got.length) return;
     for (const c of which.filter((x) => got.some((f) => f.code === x.code))) {
       // Lớp đang có đề cương rồi thì để yên, có thể người dùng đã sửa.
-      if (findClass(classes, c.code, term)?.syllabus) continue;
+      if (hasSyllabus(findClass(classes, c.code, term)?.syllabus)) continue;
       const s = await v.syllabus(c).catch((e) => {
         if (v.stopped) throw e;
         fail(e);
@@ -169,9 +169,10 @@ export function MyDtuDialog({ classes, onTake, onClose }: { classes: ClassRoom[]
       const old = findClass(classes, f.code, term);
       const own = plans.get(f.code);
       const twins = [...plans].filter(([code, x]) => sameSubject(x.syllabus, f.code) && kindOf(code) === kindOf(f.code)).map(([, x]) => x);
-      const plan = own ?? twins.find((x) => x.approved) ?? twins[0];
-      const syllabus = old?.syllabus ? undefined : plan?.syllabus;
-      const note = !syllabus ? "" : !own ? "đề cương của lớp cùng môn" : own.approved ? "có đề cương" : "có đề cương, chưa duyệt trên MyDTU";
+      const full = twins.filter((x) => hasSyllabus(x.syllabus));
+      const plan = hasSyllabus(own?.syllabus) ? own : (full.find((x) => x.approved) ?? full[0] ?? own);
+      const syllabus = hasSyllabus(old?.syllabus) ? undefined : plan?.syllabus;
+      const note = !syllabus ? "" : !hasSyllabus(syllabus) ? "đề cương trên MyDTU chưa có nội dung" : plan !== own ? "đề cương của lớp cùng môn" : own!.approved ? "có đề cương" : "có đề cương, chưa duyệt trên MyDTU";
       return { f, places: book?.places(f) ?? new Map(), syllabus, note, on: !old || !looksWrong(old, f.roster) };
     }));
   });
@@ -198,7 +199,7 @@ export function MyDtuDialog({ classes, onTake, onClose }: { classes: ClassRoom[]
       if (old) out.edits.push({ id: old.id, edit: (c) => {
         updateClass(c, r.f, r.places, today());
         // Chỉ nội dung các buổi còn trống; cột điểm của lớp đang dùng không tự đổi.
-        if (r.syllabus && !c.syllabus) applySyllabus(c, r.syllabus, { items: [], content: true, overwrite: false, mode: savedMode() });
+        if (r.syllabus && !hasSyllabus(c.syllabus)) applySyllabus(c, r.syllabus, { items: [], content: true, overwrite: false, mode: savedMode() });
       } });
       else out.created.push(build(r, term, [...classes, ...out.created], syllabuses));
     }

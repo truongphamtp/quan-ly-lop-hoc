@@ -36,12 +36,12 @@ export function SettingsView({ c, update, classes, edit, onDelete }: ViewProps &
         <ShareCard c={c} />
         <fieldset disabled={guest}>
         <div className="card row">
-          <span className="grow"><b>Lấy từ đề cương môn học</b><br /><small>Nhận ra các cột điểm và điền nội dung sổ đầu bài từ file Word của đề cương.</small></span>
+          <span className="grow"><b>Lấy từ đề cương môn học</b><br /><small>Chọn file Word một lần: điền cột điểm và nội dung sổ đầu bài vào lớp{mydtu.available && ", rồi đưa đề cương lên MyDTU"}.</small></span>
           <button className="upload" onClick={() => setSyllabus(true)}><UploadIcon />Chọn đề cương…</button>
         </div>
         {mydtu.available && c.code && (
           <div className="card row">
-            <span className="grow"><b>Đưa đề cương lên MyDTU</b><br /><small>Nhập tỷ lệ điểm, nội dung đề cương, CLO, CONT và bài giảng từ file Word, cho một hoặc nhiều lớp cùng môn.</small></span>
+            <span className="grow"><b>Chỉ đưa đề cương lên MyDTU</b><br /><small>Không đổi gì trong lớp trên máy này. Dùng khi lớp đã điền đề cương, hoặc khi lần đưa lên trước chưa xong.</small></span>
             <button className="upload" onClick={() => setSending(true)}><UploadIcon />Đưa lên MyDTU…</button>
           </div>
         )}

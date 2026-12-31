@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { missing, planFor, readClos, steps, termNote, toWeights, weightProblems, type Draft, type OnPage } from "../src/core/syllabusUpload";
+import { addColumns, hasSyllabus, sameName } from "../src/core/syllabus";
+import { makeColumn } from "../src/core/classroom";
 import type { ClassRoom } from "../src/core/types";
 
 const items = [["Chuyên cần (qua Hỏi đáp)", 10], ["Kiểm tra Giữa kỳ", 15], ["Thực hành & Thực tế", 20], ["Kiểm tra Cuối kỳ", 55]].map(([name, weight]) => ({ name: name as string, weight: weight as number }));
@@ -13,6 +15,17 @@ describe("đưa đề cương lên MyDTU", () => {
     expect(weightProblems({ ...weights, KiemTraCuoiKy: 60, ChuyenCan: 5 }).length).toBeGreaterThan(0);
     expect(toWeights([{ name: "Đồ án nhóm cuối kỳ", weight: 15 }, { name: "Bài tập nhóm", weight: 10 }]).weights).toMatchObject({ DoAnNhom: 25, KiemTraCuoiKy: 0, BaiTapVeNha: 0 });
     expect(toWeights([{ name: "Thuyết trình", weight: 10 }]).unknown).toEqual(["Thuyết trình 10%"]);
+  });
+  it("điền Word vào lớp lấy từ MyDTU không sinh cột trùng", () => {
+    const cols = [makeColumn("Chuyên cần", 10, "attendance"), makeColumn("Giữa kỳ", 10, "manual"), makeColumn("Thực hành", 25, "manual")];
+    addColumns(cols, items.slice(0, 3));
+    expect(cols.map((x) => [x.name, x.weight])).toEqual([["Chuyên cần", 10], ["Giữa kỳ", 15], ["Thực hành", 20]]);
+    expect(sameName("Thực hành và Thực tế", "Thực hành")).toBe(true);
+    expect(sameName("Thực hành nhóm", "Thực hành")).toBe(false);
+  });
+  it("đề cương chỉ có tỷ lệ điểm thì vẫn tính là chưa có", () => {
+    const s = { code: "IB 351", title: "", credits: {}, items: [], topics: [] };
+    expect([hasSyllabus(undefined), hasSyllabus(s), hasSyllabus({ ...s, topics: [{ hours: 2, lines: ["A"] }] })]).toEqual([false, false, true]);
   });
   it("đọc CLO, ghép câu bị ngắt dòng, dừng ở bảng quan hệ", () => {
     expect(readClos(["CHUẨN ĐẦU RA MÔN HỌC (CLOs)", "Khi kết thúc:", "CLO.1 Xác định được", "các luật.", "", "CLO.2: Phân tích", "MỐI QUAN HỆ GIỮA CHUẨN ĐẦU RA MÔN HỌC (CLOs)", "CLO.1"])).toEqual(["CLO.1: Xác định được các luật.", "CLO.2: Phân tích"]);

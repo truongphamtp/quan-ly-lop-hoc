@@ -7,6 +7,7 @@ import type { ClassRoom } from "../core/types";
 import { fmt, isoToVn } from "../core/util";
 import type { ViewProps } from "./App";
 import { useCloud } from "./cloud";
+import { SyllabusUploadDialog } from "./SyllabusUpload";
 import { FileDrop, Modal, NumInput, TextInput, useUi } from "./kit";
 
 export const readSyllabus = async (f: File) => parseSyllabus(await api.readWord(f));
@@ -39,6 +40,10 @@ export function SyllabusDialog({ c, update, classes, edit, onClose }: ViewProps 
   const [mode, setMode] = useState(savedMode);
   const [also, setAlso] = useState<string[]>([]);
   const [error, setError] = useState("");
+  /** File Word vừa chọn, để đưa tiếp lên MyDTU mà không phải chọn lại. */
+  const [file, setFile] = useState<File | null>(null);
+  const [send, setSend] = useState(true);
+  const [sending, setSending] = useState<string[] | null>(null);
 
   const load = async (f: File) => {
     try {
@@ -46,10 +51,12 @@ export function SyllabusDialog({ c, update, classes, edit, onClose }: ViewProps 
       setS(x);
       setItems(toItems(x));
       setPicked(true);
+      setFile(f);
       setContent(x.topics.length > 0);
       setError("");
     } catch (e) {
       setS(null);
+      setFile(null);
       setError(api.message(e));
     }
   };
@@ -71,7 +78,12 @@ export function SyllabusDialog({ c, update, classes, edit, onClose }: ViewProps 
   const kept = (): Syllabus => ({ ...s!, items: items.filter((x) => x.name.trim()).map((x) => ({ name: x.name.trim(), weight: x.weight, school: !x.on })) });
   const sum = after.reduce((t, x) => t + x.weight, 0);
   const setItem = (i: number, patch: Partial<(typeof items)[number]>) => setItems(items.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const canSend = !!s && !!file && api.mydtu.available && !!c.code && sameSubject(s, subjectOf(c));
+  const willSend = canSend && send;
+  const fills = chosen.length > 0 || (content && plan.some(Boolean));
 
+  // Đã điền xong vào lớp trên máy; MyDTU có lỗi thì lớp vẫn đủ đề cương.
+  if (sending && file) return <SyllabusUploadDialog c={c} classes={classes} file={file} ids={sending} onClose={onClose} />;
   return (
     <Modal
       wide
@@ -83,16 +95,17 @@ export function SyllabusDialog({ c, update, classes, edit, onClose }: ViewProps 
           <button className="quiet" onClick={onClose}>Huỷ</button>
           <button
             className="primary"
-            disabled={!s || (!chosen.length && !(content && plan.some(Boolean)))}
+            disabled={!s || (!fills && !willSend)}
             onClick={() => {
               // Lớp đang mở sửa sau cùng để vẫn hoàn tác được.
               for (const id of also) edit(id, (d) => applySyllabus(d, kept(), { items: guest(id) ? [] : items.filter((x) => x.on && x.name.trim()), content, overwrite, mode }));
               update((d) => applySyllabus(d, kept(), { items: chosen, content, overwrite, mode }));
               ui.toast(also.length ? `Đã điền theo đề cương cho ${also.length + 1} lớp.` : "Đã điền theo đề cương. Bấm “Hoàn tác” nếu muốn quay lại.");
-              onClose();
+              if (willSend) setSending([c.id, ...also]);
+              else onClose();
             }}
           >
-            Điền vào lớp
+            {willSend ? "Điền vào lớp, rồi đưa lên MyDTU" : "Điền vào lớp"}
           </button>
         </>
       }
@@ -156,6 +169,12 @@ export function SyllabusDialog({ c, update, classes, edit, onClose }: ViewProps 
               </>
             )}
           </div>
+        )}
+        {canSend && (
+          <label className="card row">
+            <input type="checkbox" checked={send} onChange={(e) => setSend(e.target.checked)} />
+            <span className="grow"><b>Đưa luôn đề cương này lên MyDTU</b><br /><small>Bước sau cho xem trước từng lớp. Ứng dụng chỉ lưu lên MyDTU khi bạn bấm.</small></span>
+          </label>
         )}
         {s && twins.length > 0 && (
           <div className="card stack">

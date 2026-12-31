@@ -11,6 +11,8 @@ import { ExportView } from "./Export";
 import { GradesView } from "./Grades";
 import { FileDrop, Modal, UiProvider, useUi, UploadIcon } from "./kit";
 import { LogbookView } from "./Logbook";
+import { hasSyllabus } from "../core/syllabus";
+import { SyllabusDialog } from "./Syllabus";
 import { MyDtuDialog, type Taken } from "./MyDtu";
 import { UploadDialog } from "./Upload";
 import { NewClassDialog } from "./NewClass";
@@ -140,7 +142,9 @@ function Shell() {
   const [tab, setTab] = useState<Tab>("attendance");
   /** Mở bảng điểm ở phần chấm theo nhóm, khi đi từ tab Nhóm sang. */
   const [gradeGroups, setGradeGroups] = useState(false);
-  const [dialog, setDialog] = useState<"new" | "import" | "cloud" | "mydtu" | "upload" | null>(null);
+  const [dialog, setDialog] = useState<"new" | "import" | "cloud" | "mydtu" | "upload" | "syllabus" | null>(null);
+  /** Lớp mà người dùng không muốn được nhắc chọn đề cương. */
+  const [quiet, setQuiet] = useState<string[]>(() => (localStorage.getItem("khong-nhac-de-cuong") ?? "").split(" "));
   const [past, setPast] = useState<ClassRoom[]>([]);
   /** File nhập điểm lấy từ MyDTU, chờ mở phần Xuất điểm của lớp. */
   const [forms, setForms] = useState<Taken["forms"]>([]);
@@ -414,6 +418,13 @@ function Shell() {
               </div>
             </div>
             <ConflictBar key={`trung-${c.id}`} c={c} />
+            {c.code && !c.archived && !hasSyllabus(c.syllabus) && !quiet.includes(c.id) && (
+              <div className="note row">
+                <span className="grow">Lớp này chưa có đề cương. Chọn file Word để điền cột điểm và nội dung sổ đầu bài{api.mydtu.available && ", rồi đưa luôn lên MyDTU"}.</span>
+                <button className="upload" onClick={() => setDialog("syllabus")}><UploadIcon />Chọn đề cương…</button>
+                <button className="quiet" onClick={() => { const next = [...quiet, c.id]; setQuiet(next); localStorage.setItem("khong-nhac-de-cuong", next.join(" ").trim()); }}>Không nhắc nữa</button>
+              </div>
+            )}
             {tab === "attendance" && <AttendanceView key={c.id} c={c} update={update} />}
             {tab === "grades" && <GradesView key={c.id} c={c} update={update} startByGroup={gradeGroups} />}
             {tab === "students" && <StudentsView key={c.id} c={c} update={update} />}
@@ -436,6 +447,7 @@ function Shell() {
       </main>
       {dialog === "new" && <NewClassDialog classes={classes} onCreate={add} onClose={() => setDialog(null)} />}
       {dialog === "upload" && c && <UploadDialog c={c} classes={classes} edit={editClass} onClose={() => setDialog(null)} />}
+      {dialog === "syllabus" && c && <SyllabusDialog key={c.id} c={c} update={update} classes={classes} edit={editClass} onClose={() => setDialog(null)} />}
       {dialog === "mydtu" && <MyDtuDialog classes={classes} onTake={takeMyDtu} onClose={() => setDialog(null)} />}
       {dialog === "import" && (
         <Modal title="Mở bản sao lưu" onClose={() => setDialog(null)}>

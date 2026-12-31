@@ -195,8 +195,8 @@ export function syllabusFromPage(p: SyllabusPage, code: string, title: string): 
 
 const isAttendance = (name: string) => /chuyen can|diem danh/.test(plain(name));
 
-/** "Kiểm tra Giữa kỳ" và "Giữa kỳ" là một cột. */
-const core = (name: string) => plain(name).replace(/^(bai |diem )?(kiem tra |thi )?/, "") || plain(name);
+/** "Kiểm tra Giữa kỳ" và "Giữa kỳ" là một cột; "Thực hành & Thực tế" trên MyDTU là "Thực hành". */
+const core = (name: string) => plain(name).replace(/^(bai |diem )?(kiem tra |thi )?/, "").replace(/^thuc hanh\W+(va )?thuc te$/, "thuc hanh") || plain(name);
 export const sameName = (a: string, b: string) => core(a) === core(b);
 
 /**
@@ -303,6 +303,9 @@ export function applySyllabus(c: ClassRoom, s: Syllabus, o: ApplyOptions) {
     if (n) c.credits = n;
   }
 }
+
+/** Đề cương trống trên MyDTU vẫn có thể đọc ra tỷ lệ điểm; chỉ tính là có khi đã có nội dung. */
+export const hasSyllabus = (s?: Syllabus) => !!s?.topics.length;
 
 /** Lớp có học đúng môn của đề cương không. Không đủ thông tin thì coi như đúng. */
 export function sameSubject(s: Pick<Syllabus, "code">, subjectCode: string) {

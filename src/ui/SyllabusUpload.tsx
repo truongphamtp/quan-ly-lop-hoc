@@ -22,9 +22,9 @@ const lines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
 const red = { color: "var(--red)" };
 
 /** Đưa đề cương Word lên MyDTU: xem trước từng lớp, người dùng duyệt rồi ứng dụng mới lưu. */
-export function SyllabusUploadDialog({ c, classes, onClose }: { c: ClassRoom; classes: ClassRoom[]; onClose: () => void }) {
+export function SyllabusUploadDialog({ c, classes, file, ids = [c.id], onClose }: { c: ClassRoom; classes: ClassRoom[]; file?: File; ids?: string[]; onClose: () => void }) {
   const all = classes.filter((x) => x.id === c.id || (!x.archived && !!x.code && !!subjectOf(c) && subjectOf(x) === subjectOf(c) && termKey(x.term) === termKey(c.term)));
-  const [jobs, setJobs] = useState<Record<string, Job>>(() => Object.fromEntries(all.map((x) => [x.id, { on: x.id === c.id }])));
+  const [jobs, setJobs] = useState<Record<string, Job>>(() => Object.fromEntries(all.map((x) => [x.id, { on: ids.includes(x.id) }])));
   const [d, setD] = useState<Draft | null>(null);
   const [clos, setClos] = useState("");
   const [conts, setConts] = useState("");
@@ -62,6 +62,9 @@ export function SyllabusUploadDialog({ c, classes, onClose }: { c: ClassRoom; cl
       setError(api.message(e));
     }
   };
+
+  // Đến từ hộp “Lấy từ đề cương”: dùng luôn file vừa chọn.
+  useEffect(() => void (file && load(file)), []);
 
   const draft: Draft | null = d && { ...d, clos: lines(clos), conts: lines(conts) };
   const problems = draft ? weightProblems(draft.weights) : [];
