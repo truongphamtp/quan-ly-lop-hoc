@@ -16,6 +16,9 @@ import { TermPicker } from "./TermPicker";
 interface Ready {
   f: Fetched;
   places: Places;
+  syllabus?: Syllabus;
+  /** Đề cương mượn của lớp cùng môn, hoặc chưa được duyệt. */
+  note?: string;
   on: boolean;
 }
 /** Những thay đổi người dùng đã xem và bấm nhận. */
@@ -30,7 +33,7 @@ export interface Taken {
 function build(r: Ready, term: string, classes: ClassRoom[], syllabuses: Syllabus[]): ClassRoom {
   const { f } = r;
   const kind = kindOf(f.code);
-  const s = syllabuses.find((x) => x.code && sameSubject(x, f.code)) ?? similarClass(classes, f.code, kind, term)?.syllabus;
+  const s = syllabuses.find((x) => x.code && sameSubject(x, f.code)) ?? r.syllabus ?? similarClass(classes, f.code, kind, term)?.syllabus;
   const columns = [makeColumn("Chuyên cần", 10, "attendance")];
   if (s) addColumns(columns, s.items.filter((x) => !x.school));
   const c = createClass({ name: findSubject(f.code)?.name || f.name || f.code, code: f.code, term, roster: f.roster, kind, columns, rules: defaultRules() });
@@ -141,6 +144,7 @@ export function MyDtuDialog({ classes, onTake, onClose }: { classes: ClassRoom[]
 
   const fetchAll = (which: PortalClass[]) => run(async (v) => {
     const got: Fetched[] = [];
+    const plans = new Map<string, NonNullable<Awaited<ReturnType<Visit["syllabus"]>>>>();
     for (const c of which) {
       try {
         got.push(await v.one(c));
@@ -150,11 +154,25 @@ export function MyDtuDialog({ classes, onTake, onClose }: { classes: ClassRoom[]
       }
     }
     if (!got.length) return;
+    for (const c of which.filter((x) => got.some((f) => f.code === x.code))) {
+      // Lớp đang có đề cương rồi thì để yên, có thể người dùng đã sửa.
+      if (findClass(classes, c.code, term)?.syllabus) continue;
+      const s = await v.syllabus(c).catch((e) => {
+        if (v.stopped) throw e;
+        fail(e);
+      });
+      if (s) plans.set(c.code, s);
+    }
     // Không đọc được phòng thì vẫn nhận được sinh viên và lịch.
     const book = await v.places(got).catch((e) => void fail(e));
     keep(got.map((f) => {
       const old = findClass(classes, f.code, term);
-      return { f, places: book?.places(f) ?? new Map(), on: !old || !looksWrong(old, f.roster) };
+      const own = plans.get(f.code);
+      const twins = [...plans].filter(([code, x]) => sameSubject(x.syllabus, f.code) && kindOf(code) === kindOf(f.code)).map(([, x]) => x);
+      const plan = own ?? twins.find((x) => x.approved) ?? twins[0];
+      const syllabus = old?.syllabus ? undefined : plan?.syllabus;
+      const note = !syllabus ? "" : !own ? "đề cương của lớp cùng môn" : own.approved ? "có đề cương" : "có đề cương, chưa duyệt trên MyDTU";
+      return { f, places: book?.places(f) ?? new Map(), syllabus, note, on: !old || !looksWrong(old, f.roster) };
     }));
   });
   const current = async () => {
@@ -177,7 +195,11 @@ export function MyDtuDialog({ classes, onTake, onClose }: { classes: ClassRoom[]
     const out: Taken = { created: [], edits: [], forms: forms.flatMap((file) => (owner(file) ? [{ id: owner(file)!.id, file }] : [])) };
     for (const r of taking) {
       const old = findClass(classes, r.f.code, term);
-      if (old) out.edits.push({ id: old.id, edit: (c) => updateClass(c, r.f, r.places, today()) });
+      if (old) out.edits.push({ id: old.id, edit: (c) => {
+        updateClass(c, r.f, r.places, today());
+        // Chỉ nội dung các buổi còn trống; cột điểm của lớp đang dùng không tự đổi.
+        if (r.syllabus && !c.syllabus) applySyllabus(c, r.syllabus, { items: [], content: true, overwrite: false, mode: savedMode() });
+      } });
       else out.created.push(build(r, term, [...classes, ...out.created], syllabuses));
     }
     // Lớp đang có chỉ nhận nội dung buổi; cột điểm do người dùng quyết định trong “Điền theo đề cương”.
@@ -190,11 +212,12 @@ export function MyDtuDialog({ classes, onTake, onClose }: { classes: ClassRoom[]
     const old = findClass(classes, r.f.code, term);
     const { students, sessions } = r.f.roster;
     const rooms = r.places.size ? `, biết phòng ${r.places.size}/${sessions.length} buổi` : sessions.length ? ", chưa có phòng" : "";
-    if (!old) return `${students.length} sinh viên, ${sessions.length} buổi${rooms}`;
+    const plan = r.note ? `, ${r.note}` : "";
+    if (!old) return `${students.length} sinh viên, ${sessions.length} buổi${rooms}${plan}`;
     const d = diffRoster(old, r.f.roster);
     const parts = [d.added.length && `thêm ${d.added.length} sinh viên`, d.removed.length && `${d.removed.length} người huỷ lớp`, d.restored.length && `${d.restored.length} người quay lại`, d.changed.length && `${d.changed.length} người đổi thông tin`,
       d.newSessions.length && `thêm ${d.newSessions.length} buổi`, d.retimed.length && `đổi giờ ${d.retimed.length} buổi`, d.goneSessions.length && `bỏ ${d.goneSessions.length} buổi chưa có dữ liệu`].filter(Boolean);
-    return `${parts.join(", ") || "Sinh viên và lịch không đổi"}${rooms}`;
+    return `${parts.join(", ") || "Sinh viên và lịch không đổi"}${rooms}${plan}`;
   };
 
   return (

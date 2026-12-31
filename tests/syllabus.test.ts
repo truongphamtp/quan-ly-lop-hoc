@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createClass, defaultRules, makeColumn } from "../src/core/classroom";
-import { addColumns, applySyllabus, bySchool, parseSyllabus, planContent, contentMode, previewContent, sameSubject, similarClass, switchContent } from "../src/core/syllabus";
+import { addColumns, applySyllabus, bySchool, parseSyllabus, planContent, contentMode, previewContent, sameSubject, syllabusFromPage, similarClass, switchContent } from "../src/core/syllabus";
 import { emptyDoc, record, unflatten } from "../src/core/sync";
 
 const C = "\u0007";
@@ -103,4 +103,19 @@ describe("đề cương môn học", () => {
     switchContent(c, "text");
     expect(now()).toEqual(["Chương 1, làm bài tập", text[1], text[2], "tự viết"]);
   });
+});
+
+it("đề cương trên trang MyDTU: tìm bảng theo chữ ở hàng đầu", () => {
+  const row = (...c: string[]) => c.map((x) => (x ? [x] : []));
+  const clo = [row("CLO", "Hình thức đánh giá", "Điểm"), row("CLO.1", "Bài tập", "cao")];
+  const scores = [row("HÌNH THỨC đánh giá", "% điểm"), row("Chuyên cần", "10%"), row("Đồ án nhóm", "35%"), row("Kiểm tra Cuối kỳ", "55%"), row("Tổng", "100%")];
+  const topics = [row("Thứ tự Nội dung Đề mục", "Thời lượng", "Chủ đề", "Nội dung Đọc"), row("CONT. 1", "6 giờ", "Mở đầu", "[REF 1]"), row("CONT. 2", "9 giờ", "Phần chính", "")];
+  const page = { lines: ["ĐẠI HỌC DUY TÂN"], tables: [clo, topics, scores], weights: [{ name: "Chuyên cần", weight: 100 }], approved: true };
+  const s = syllabusFromPage(page, "IB404F", "Nghiệp Vụ Xuất Nhập Khẩu")!;
+  expect(s.code).toBe("IB 404");
+  expect(s.items.map((x) => [x.name, x.weight, x.school])).toEqual([["Chuyên cần", 10, false], ["Đồ án nhóm", 35, false], ["Kiểm tra Cuối kỳ", 55, true]]);
+  expect(s.topics.map((x) => [x.label, x.hours, x.lines[0]])).toEqual([["Chương 1", 6, "Mở đầu"], ["Chương 2", 9, "Phần chính"]]);
+  // Bảng thiếu thì dùng các ô tỷ lệ trên trang; trang trống thì không có đề cương.
+  expect(syllabusFromPage({ ...page, tables: [clo, topics] }, "IB404F", "")!.items).toEqual([{ name: "Chuyên cần", weight: 100, school: false }]);
+  expect(syllabusFromPage({ lines: [], tables: [], weights: [], approved: false }, "IB404F", "")).toBeNull();
 });

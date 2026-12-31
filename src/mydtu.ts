@@ -2,12 +2,15 @@
 import { mydtu, readSheet } from "./api";
 import { compact, PlaceBook, readDate, readItem, tidyCode, type CalendarItem, type DateOption, type Fetched } from "./core/mydtu";
 import { parseRoster } from "./core/roster";
+import { syllabusFromPage, type Syllabus, type SyllabusPage } from "./core/syllabus";
 import { parseTerm } from "./core/term";
 import { baseName } from "./core/util";
 
 const CALENDAR = "/sites/index.aspx?p=home_instructorcalendar&functionid=78";
-const CLASSES = "/sites/index.aspx?p=home_studentmanagement_classbysemester&functionid=101";
+// Trang này có sẵn mã của từng lớp trong liên kết.
+const CLASSES = "/sites/index.aspx?p=home_syllabus_classbysemester&functionid=79";
 const attendance = (id: string, semester: string) => `/sites/index.aspx?p=home_studentmanagement_attendancecheck&classid=${id}&semesterid=${semester}&view=1`;
+const syllabus = (c: PortalClass) => `/sites/index.aspx?p=home_syllabus_gradingrule&classid=${c.classId}&semesterid=${c.semesterId}`;
 
 export interface PortalClass {
   code: string;
@@ -32,6 +35,8 @@ interface Page {
   items: CalendarItem[];
   titles: string[];
   className: string;
+  /** Ô soạn đề cương đã có trên trang. */
+  editor: boolean;
   dates: DateOption[] | null;
   years: Option[];
   semesters: Option[];
@@ -83,6 +88,7 @@ function readPage(): Page | null {
     week: clean(document.querySelector(".rsHeader h2")?.textContent),
     items,
     titles: Array.from(document.querySelectorAll(".rsApt[title]")).map((x) => clean(x.getAttribute("title"))),
+    editor: !!el("fckNoiDung"),
     className: clean(el("_lblClassName")?.textContent),
     dates: dates && dates.options.length > 1 ? Array.from(dates.options).slice(1).map((o) => ({ text: clean(o.text), facility: o.getAttribute("data") ?? "" })) : null,
     years: options("_cboNamHoc"),
@@ -92,6 +98,37 @@ function readPage(): Page | null {
       classId: r.innerHTML.match(/classid=(\d+)/i)?.[1] ?? "",
       semesterId: r.innerHTML.match(/semesterid=(\d+)/i)?.[1] ?? "",
     })),
+  };
+}
+
+/** Chạy bên trong trang "Nhập Đề cương": chỉ đọc ô soạn thảo, không gửi biểu mẫu. */
+function readSyllabusPage(): SyllabusPage | null {
+  const box = document.querySelector<HTMLTextAreaElement>('textarea[id$="fckNoiDung"]');
+  if (!box || document.readyState === "loading") return null;
+  const BLOCK = /^(P|DIV|LI|UL|OL|H[1-6]|TABLE|TR|TD|TH|BLOCKQUOTE|PRE)$/;
+  const textOf = (root: Node) => {
+    const out = [""];
+    const walk = (n: Node) => {
+      if (n.nodeType === 3) out[out.length - 1] += (n.nodeValue ?? "").replace(/\s+/g, " ");
+      if (n.nodeType !== 1 && n !== root) return;
+      const tag = (n as Element).tagName ?? "";
+      if (/^(SCRIPT|STYLE)$/.test(tag)) return;
+      if (tag === "BR" || BLOCK.test(tag)) out.push("");
+      n.childNodes.forEach(walk);
+      if (tag === "TD" || tag === "TH") out.push("\u0007");
+      if (BLOCK.test(tag)) out.push("");
+    };
+    root.childNodes.forEach(walk);
+    return out.map((x) => (x === "\u0007" ? x : x.replace(/\s+/g, " ").trim())).filter((x) => x);
+  };
+  // DOMParser không tải ảnh, không chạy mã trong đề cương.
+  const doc = new DOMParser().parseFromString(box.value, "text/html");
+  const NAMES: [string, string][] = [["ChuyenCan", "Chuyên cần"], ["PhatBieuThaoLuan", "Phát biểu, thảo luận"], ["KiemTraThuongKy", "Kiểm tra thường kỳ"], ["BaiTapVeNha", "Bài tập về nhà"], ["ThucHanhThucTe", "Thực hành"], ["KiemTraGiuaKy", "Giữa kỳ"], ["DoAnCaNhan", "Đồ án cá nhân"], ["DoAnNhom", "Đồ án nhóm"], ["KiemTraCuoiKy", "Cuối kỳ"]];
+  return {
+    lines: textOf(doc.body),
+    tables: Array.from(doc.querySelectorAll("table")).filter((t) => !t.querySelector("table")).map((t) => Array.from(t.rows).map((r) => Array.from(r.cells).map((c) => textOf(c)))),
+    weights: NAMES.map(([id, name]) => ({ name, weight: Number((document.querySelector<HTMLInputElement>(`[id$="_txt${id}"]`)?.value ?? "").replace(",", ".").replace("%", "")) || 0 })).filter((x) => x.weight > 0),
+    approved: !!document.querySelector<HTMLInputElement>('[id$="cheApproved"]')?.checked,
   };
 }
 
@@ -231,6 +268,15 @@ export class Visit {
     const other = (f: File) => /\.docx?$|^CLASS[_ ]/i.test(f.name);
     this.extra.push(...files.filter(other));
     return files.filter((f) => !other(f)).pop();
+  }
+  /** Đề cương nằm ngay trên trang của lớp, không phải file. Lớp chưa nhập đề cương thì trả về null. */
+  async syllabus(c: PortalClass): Promise<{ syllabus: Syllabus; approved: boolean } | null> {
+    this.say(`Đang đọc đề cương lớp ${c.code}…`);
+    await mydtu.open(syllabus(c));
+    await this.until((x) => x.page.endsWith("syllabus_gradingrule") && x.classId === c.classId && x.editor, `đề cương lớp ${c.code}`);
+    const p = await call(readSyllabusPage);
+    const s = p && syllabusFromPage(p, c.code, c.name);
+    return s ? { syllabus: s, approved: p.approved } : null;
   }
   private async file() {
     for (let i = 0; i < 60; i++) {

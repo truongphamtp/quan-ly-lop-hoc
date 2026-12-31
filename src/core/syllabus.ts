@@ -148,6 +148,51 @@ export function parseSyllabus(raw: string[]): Syllabus {
   return { code, title, credits, items, topics };
 }
 
+/** Trang "Nhập Đề cương" trên MyDTU: chữ của đề cương, từng bảng riêng, và các ô tỷ lệ điểm. */
+export interface SyllabusPage {
+  /** Như file Word: mỗi đoạn một dòng, có dấu hết ô. */
+  lines: string[];
+  /** Bảng → hàng → ô → các dòng trong ô. */
+  tables: string[][][][];
+  weights: { name: string; weight: number }[];
+  approved: boolean;
+}
+
+/** `code`, `title` là của lớp trên MyDTU, vì chữ trong đề cương có thể thiếu mã môn. Trả về null khi trang chưa có đề cương. */
+export function syllabusFromPage(p: SyllabusPage, code: string, title: string): Syllabus | null {
+  const head = (t: string[][][], re: RegExp) => t.slice(0, 2).some((row) => re.test(plain(row.map((c) => c.join(" ")).join(" "))));
+  const find = (...all: RegExp[]) => p.tables.filter((t) => all.every((re) => head(t, re)));
+  // Tìm bảng theo chữ ở hàng đầu; mỗi môn có số bảng và thứ tự khác nhau.
+  const topics = find(/thoi luong|so gio|so tiet/, /chu de|noi dung/);
+  const scores = find(/hinh thuc danh gia|phuong phap danh gia|tieu chi danh gia/, /diem|ty le|trong so/);
+  const cells = (t: string[][][]) => t.flatMap((row) => row.flatMap((c) => [...c, CELL]));
+  const read = (raw: string[]) => {
+    try {
+      return parseSyllabus(raw);
+    } catch {
+      return null;
+    }
+  };
+  const whole = read(p.lines);
+  // Bảng chuẩn đầu ra cũng có thể nhắc tới hình thức đánh giá: lấy bảng đầu tiên đọc ra được số liệu.
+  const t = topics.map((x) => read(["Nội dung đề mục", ...cells(x)])).find((x) => x?.topics.length);
+  const s = scores.map((x) => read(["Cơ cấu đánh giá", ...cells(x)])).find((x) => x?.items.length);
+  const x = splitCode(code);
+  const career = isCareer(code, title);
+  const full = (l: { weight: number }[]) => Math.abs(l.reduce((n, i) => n + i.weight, 0) - 100) < 0.01;
+  const wrap = (l: { name: string; weight: number }[]): Item[] => l.map((i) => ({ name: career ? columnName(i.name) : i.name, weight: i.weight, school: bySchool(i.name, career) }));
+  const tried = [s?.items ?? [], whole?.items ?? []];
+  const items = tried.find(full) ?? (full(p.weights) ? p.weights : (tried.find((l) => l.length) ?? p.weights));
+  const out: Syllabus = {
+    code: x ? `${x.code} ${x.number}` : (whole?.code ?? ""),
+    title: title || whole?.title || "",
+    credits: whole?.credits ?? {},
+    items: wrap(items),
+    topics: t ? t.topics : (whole?.topics ?? []),
+  };
+  return out.items.length || out.topics.length ? out : null;
+}
+
 const isAttendance = (name: string) => /chuyen can|diem danh/.test(plain(name));
 
 /** "Kiểm tra Giữa kỳ" và "Giữa kỳ" là một cột. */
