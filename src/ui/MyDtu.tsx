@@ -253,7 +253,7 @@ export function MyDtuDialog({ classes, onTake, onClose }: { classes: ClassRoom[]
         {forms.map((f) => <div className={"note " + (owner(f) ? "ok" : "bad")} key={f.name}>{owner(f) ? `Đã nhận file nhập điểm ${f.name}, sẽ đưa vào phần Xuất điểm của lớp.` : `${f.name}: chưa có lớp này trong ứng dụng.`}</div>)}
         {signedIn && !working && (
           <div className="card stack">
-            <h3>Lấy thêm bằng tay</h3>
+            <h3>Lấy thêm thủ công</h3>
             <p className="dim">Trong lúc hộp này mở, bấm tải file nào trong cửa sổ MyDTU thì ứng dụng tự nhận file đó: danh sách lớp (DiemDanh_…), đề cương Word, file nhập điểm (CLASS_…).</p>
             <div className="row"><button onClick={() => void current()}>Lấy lớp đang mở trên MyDTU</button></div>
           </div>
