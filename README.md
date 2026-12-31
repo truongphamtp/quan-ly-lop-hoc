@@ -4,7 +4,9 @@
 
 ## Dùng ứng dụng
 
-**Lấy từ MyDTU** (Mac, Windows): bấm nút này, tự đăng nhập trong cửa sổ MyDTU; ứng dụng đọc danh sách lớp, sinh viên, lịch học, phòng, cơ sở và đề cương, cho xem trước rồi mới nhận. File tải trong cửa sổ đó (danh sách lớp, đề cương Word, `CLASS_….xls`) cũng được nhận luôn. Ứng dụng không đọc mật khẩu và không ghi gì lên MyDTU. Không dùng được thì làm như sau:
+**Lấy từ MyDTU** (Mac, Windows): bấm nút này, tự đăng nhập trong cửa sổ MyDTU; ứng dụng đọc danh sách lớp, sinh viên, lịch học, phòng, cơ sở và đề cương, cho xem trước rồi mới nhận. File tải trong cửa sổ đó (danh sách lớp, đề cương Word, `CLASS_….xls`) cũng được nhận luôn. Ứng dụng không đọc mật khẩu và không ghi gì lên MyDTU ở bước này. Không dùng được thì làm như sau:
+
+**Đưa điểm lên MyDTU** (tab Xuất điểm, Mac và Windows): chọn cột điểm của một hoặc nhiều lớp, ứng dụng kiểm tra, điền và gắn sẵn file; bạn tự bấm "Upload Điểm" và nhập mật khẩu trên MyDTU. Sau mỗi cột, ứng dụng đọc lại điểm để đối chiếu, thấy lệch thì dừng.
 
 1. **Tạo lớp**: kéo file `DiemDanh_….xls` vào, đặt các cột điểm. Tên cột nên giống trên hệ thống.
 2. **Quy định & cài đặt**: mức trừ khi vắng, muộn, số lần nghỉ được miễn cho mỗi sinh viên, thứ tự và tỷ lệ các cột nhận điểm cộng. Lớp mới mặc định không miễn trừ và không dùng điểm cộng.

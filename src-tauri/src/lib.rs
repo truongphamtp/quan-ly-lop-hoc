@@ -45,6 +45,12 @@ fn read_sheet(bytes: Vec<u8>) -> Result<Sheet, String> {
     sheet::read(&bytes)
 }
 
+/// Nội dung file .xlsx, để gắn vào trang nhập điểm của MyDTU mà không phải lưu ra máy.
+#[tauri::command]
+fn sheet_bytes(sheet: Sheet) -> Result<Vec<u8>, String> {
+    sheet::write(&sheet)
+}
+
 /// Ghi vào chỗ người dùng vừa chọn. Trả về đường dẫn để giao diện mở thư mục.
 #[cfg(not(target_os = "android"))]
 fn put(_app: &AppHandle, to: FilePath, _name: &str, data: &[u8]) -> Result<String, String> {
@@ -293,7 +299,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            load_classes, save_class, delete_class, list_backups, read_sheet, save_sheets, save_text, reveal, take_opened,
+            load_classes, save_class, delete_class, list_backups, read_sheet, sheet_bytes, save_sheets, save_text, reveal, take_opened,
             load_template, set_template, load_profile, save_profile, save_form, read_workbook, read_word,
             cloud::google_status, cloud::google_sign_in, cloud::google_pick, cloud::google_cancel, cloud::google_sign_out,
             cloud::drive_list, cloud::drive_info, cloud::drive_read, cloud::drive_create, cloud::drive_write,

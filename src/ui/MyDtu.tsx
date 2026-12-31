@@ -264,7 +264,7 @@ export function MyDtuDialog({ classes, onTake, onClose }: { classes: ClassRoom[]
               return (
                 <label className="row" key={r.f.code}>
                   <input type="checkbox" checked={r.on} disabled={working} onChange={(e) => setReady(ready.map((y) => (y === r ? { ...y, on: e.target.checked } : y)))} />
-                  <span className="grow"><b>{r.f.code}</b> {old?.name ?? findSubject(r.f.code)?.name ?? r.f.name}<br /><small>{describe(r)}</small>{old && looksWrong(old, r.f.roster) && <><br /><small className="over">Quá nửa sinh viên đang học không có trong danh sách mới. Kiểm tra lại rồi mới chọn.</small></>}</span>
+                  <span className="grow"><b>{r.f.code}</b> {old?.name ?? findSubject(r.f.code)?.name ?? r.f.name}<br /><small>{describe(r)}</small>{old && looksWrong(old, r.f.roster) && <><br /><small style={{ color: "var(--red)" }}>Quá nửa sinh viên đang học không có trong danh sách mới. Kiểm tra lại rồi mới chọn.</small></>}</span>
                   <small>{old ? "Cập nhật" : "Lớp mới"}</small>
                 </label>
               );

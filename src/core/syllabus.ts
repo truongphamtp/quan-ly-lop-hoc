@@ -197,7 +197,7 @@ const isAttendance = (name: string) => /chuyen can|diem danh/.test(plain(name));
 
 /** "Kiểm tra Giữa kỳ" và "Giữa kỳ" là một cột. */
 const core = (name: string) => plain(name).replace(/^(bai |diem )?(kiem tra |thi )?/, "") || plain(name);
-const sameName = (a: string, b: string) => core(a) === core(b);
+export const sameName = (a: string, b: string) => core(a) === core(b);
 
 /**
  * Thêm các cột theo đề cương. Cột đã có (cùng tên, hoặc cùng là chuyên cần) chỉ đổi trọng số,

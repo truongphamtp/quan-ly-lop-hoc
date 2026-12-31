@@ -1,7 +1,9 @@
 /** Phần lấy dữ liệu từ MyDTU không đụng tới cửa sổ hay giao diện: hiểu chữ trên trang và ghi vào lớp. */
-import type { ClassRoom, Session } from "./types";
+import type { ClassRoom, Column, Session } from "./types";
 import type { Roster } from "./roster";
 import { applyRoster, diffRoster } from "./roster";
+import { sameName } from "./syllabus";
+import { fillTemplate, guessColumn, type Fill, type Template } from "./export";
 import { splitCode } from "./subjects";
 import { termKey } from "./term";
 import { plain } from "./util";
@@ -160,4 +162,61 @@ export const looksWrong = (c: ClassRoom, r: Roster) => diffRoster(c, r).overlap 
 export function updateClass(c: ClassRoom, f: Fetched, places: Places, joined: string) {
   applyRoster(c, f.roster, { removeMissing: true, removeSessions: true, joined });
   applyPlaces(c, places);
+}
+
+/** Liên kết tới trang nhập điểm của một cột, kèm chữ của liên kết và của hàng chứa nó. */
+export interface GradeLink {
+  href: string;
+  texts: string[];
+}
+/** Cột trên MyDTU ứng với cột trong ứng dụng. Không chắc chắn (không có hoặc có hai) thì trả về null. */
+export function findLink(links: GradeLink[], col: Pick<Column, "name">): GradeLink | null {
+  const tidy = (t: string) => t.replace(/\(?\d+([.,]\d+)?\s*%\)?/g, " ").replace(/^\s*nhập điểm( cột)?\s*:?/i, " ").trim();
+  const by = (same: (t: string) => boolean) => links.filter((l) => l.texts.map(tidy).some((t) => t && same(t)));
+  const exact = by((t) => plain(t) === plain(col.name));
+  const found = exact.length ? exact : by((t) => sameName(t, col.name));
+  return found.length === 1 ? found[0] : null;
+}
+
+/** Trang nhập điểm của một cột. */
+export interface GradePage {
+  page: string;
+  classId: string;
+  /** Nút Upload Điểm đang bấm được. */
+  open: boolean;
+  /** Dòng chữ về hạn nhập điểm. */
+  deadline: string;
+  rows: { id: string; score: number | null }[];
+  /** Trang vẫn là trang đã gắn file, chưa được gửi đi. */
+  attached: boolean;
+}
+
+export interface Prepared {
+  fill: Fill;
+  warnings: string[];
+  /** Lý do không cho đưa lên. */
+  stop: string;
+}
+
+/** Đối chiếu file mẫu với lớp và điểm đang có trên trang, trước khi đưa lên. Ghi nhầm lớp hay nhầm cột thì phải chặn. */
+export function prepare(c: ClassRoom, col: Column, t: Template, page: Pick<GradePage, "rows">): Prepared {
+  const now = new Map(page.rows.map((r) => [r.id, r.score]));
+  // File mẫu có thể để trống dù hệ thống đã có điểm: lấy điểm trên trang để biết ô nào bị ghi đè.
+  const known = { ...t, rows: t.rows.map((r) => ({ ...r, current: now.get(r.id) ?? r.current })) };
+  const fill = fillTemplate(c, known, col);
+  const other = guessColumn(t, c.columns);
+  const stop =
+    t.code && compact(t.code) !== compact(c.code) ? `MyDTU trả về file của lớp ${t.code}.`
+    : other && other.id !== col.id ? `MyDTU trả về file của cột ${other.name}.`
+    : fill.rows.every((r) => r.score === null) ? "Chưa có điểm nào để đưa lên."
+    : fill.blocked ? "Có điểm vượt mức tối đa."
+    : "";
+  const lost = fill.rows.filter((r) => r.score === null && (now.get(r.id) ?? null) !== null).length;
+  return { fill, stop, warnings: [...fill.warnings, ...(lost ? [`${lost} sinh viên đang có điểm trên MyDTU nhưng trong ứng dụng thì chưa.`] : [])] };
+}
+
+/** Những sinh viên có điểm trên trang khác với điểm vừa đưa lên. */
+export function mismatches(fill: Fill, page: Pick<GradePage, "rows">) {
+  const now = new Map(page.rows.map((r) => [r.id, r.score]));
+  return fill.rows.filter((r) => r.score !== null && Math.abs((now.get(r.id) ?? -1) - r.score) > 0.001);
 }

@@ -110,6 +110,8 @@ export function onOpenedFiles(cb: (texts: string[]) => void, fail: (e: unknown) 
   return () => void stop.then((f) => f());
 }
 
+export const sheetBytes = (sheet: Sheet): Promise<number[]> => invoke("sheet_bytes", { sheet });
+
 /** File tải về trong cửa sổ MyDTU. */
 const toFile = (x: { name: string; bytes: number[] }) => new File([new Uint8Array(x.bytes)], x.name);
 interface DevPortal {

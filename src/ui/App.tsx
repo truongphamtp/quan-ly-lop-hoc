@@ -12,6 +12,7 @@ import { GradesView } from "./Grades";
 import { FileDrop, Modal, UiProvider, useUi, UploadIcon } from "./kit";
 import { LogbookView } from "./Logbook";
 import { MyDtuDialog, type Taken } from "./MyDtu";
+import { UploadDialog } from "./Upload";
 import { NewClassDialog } from "./NewClass";
 import { SettingsView } from "./Settings";
 import { GroupsView } from "./Groups";
@@ -139,7 +140,7 @@ function Shell() {
   const [tab, setTab] = useState<Tab>("attendance");
   /** Mở bảng điểm ở phần chấm theo nhóm, khi đi từ tab Nhóm sang. */
   const [gradeGroups, setGradeGroups] = useState(false);
-  const [dialog, setDialog] = useState<"new" | "import" | "cloud" | "mydtu" | null>(null);
+  const [dialog, setDialog] = useState<"new" | "import" | "cloud" | "mydtu" | "upload" | null>(null);
   const [past, setPast] = useState<ClassRoom[]>([]);
   /** File nhập điểm lấy từ MyDTU, chờ mở phần Xuất điểm của lớp. */
   const [forms, setForms] = useState<Taken["forms"]>([]);
@@ -417,7 +418,7 @@ function Shell() {
             {tab === "grades" && <GradesView key={c.id} c={c} update={update} startByGroup={gradeGroups} />}
             {tab === "students" && <StudentsView key={c.id} c={c} update={update} />}
             {tab === "groups" && <GroupsView key={c.id} c={c} update={update} onGrade={() => { setGradeGroups(true); setTab("grades"); }} />}
-            {tab === "export" && <ExportView key={c.id} c={c} update={update} incoming={forms.filter((x) => x.id === c.id).map((x) => x.file)} onTaken={() => setForms(forms.filter((x) => x.id !== c.id))} />}
+            {tab === "export" && <ExportView key={c.id} c={c} update={update} incoming={forms.filter((x) => x.id === c.id).map((x) => x.file)} onTaken={() => setForms(forms.filter((x) => x.id !== c.id))} onUpload={() => setDialog("upload")} />}
             {tab === "logbook" && <LogbookView key={c.id} c={c} update={update} classes={classes} edit={editClass} />}
             {tab === "settings" && <SettingsView key={c.id} c={c} update={update} classes={classes} edit={editClass} onDelete={remove} />}
           </>
@@ -434,6 +435,7 @@ function Shell() {
         )}
       </main>
       {dialog === "new" && <NewClassDialog classes={classes} onCreate={add} onClose={() => setDialog(null)} />}
+      {dialog === "upload" && c && <UploadDialog c={c} classes={classes} edit={editClass} onClose={() => setDialog(null)} />}
       {dialog === "mydtu" && <MyDtuDialog classes={classes} onTake={takeMyDtu} onClose={() => setDialog(null)} />}
       {dialog === "import" && (
         <Modal title="Mở bản sao lưu" onClose={() => setDialog(null)}>

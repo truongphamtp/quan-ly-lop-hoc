@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { createClass, defaultRules, makeColumn } from "../src/core/classroom";
-import { applyPlaces, findClass, looksWrong, PlaceBook, readDate, readItem, readPlace, tidyCode, updateClass, type Fetched } from "../src/core/mydtu";
+import { parseTemplate } from "../src/core/export";
+import { applyPlaces, findClass, findLink, looksWrong, mismatches, prepare, PlaceBook, readDate, readItem, readPlace, tidyCode, updateClass, type Fetched } from "../src/core/mydtu";
 import { diffRoster } from "../src/core/roster";
 
 const sv = (n: number) => ({ id: `SV${n}`, last: "Nguyễn Văn", first: `A${n}`, dob: "01/01/2005" });
@@ -85,4 +86,30 @@ test("tìm lớp theo mã và học kỳ", () => {
   expect(findClass([c], "IB 404 SA", "Học kỳ 2, 2026-2027")).toBe(c);
   expect(findClass([c], "IB404SA", "HK1 2026-2027")).toBeUndefined();
   expect(findClass([{ ...c, archived: true }], "IB404SA", "HK2 2026-2027")).toBeUndefined();
+});
+
+test("tìm đúng cột điểm, không chắc thì không chọn", () => {
+  const l = (href: string, ...texts: string[]) => ({ href, texts });
+  const links = [l("a", "Nhập điểm", "Chuyên cần (10%)"), l("b", "Kiểm tra Giữa kỳ"), l("c", "Cuối kỳ")];
+  expect(findLink(links, { name: "Chuyên cần" })?.href).toBe("a");
+  expect(findLink(links, { name: "Giữa kỳ" })?.href).toBe("b");
+  expect(findLink(links, { name: "Đồ án nhóm" })).toBeNull();
+  expect(findLink([...links, l("d", "Giữa kỳ thi"), l("e", "Kiểm tra Giữa kỳ")], { name: "Giữa kỳ" })).toBeNull();
+});
+
+test("chặn nhầm lớp, nhầm cột và đối chiếu sau khi lưu", () => {
+  const c = make();
+  c.columns.push(makeColumn("Giữa kỳ", 20, "manual"));
+  c.sessions.forEach((s) => (s.taken = true));
+  const file = (name: string) => parseTemplate({ name: "Sheet1", rows: [["No.", "Student ID", "Last Name", "First Name", "% Grade", "Max Grade", "Grade"], ...c.students.map((s, i) => [i + 1, s.id, s.last, s.first, 10, 10, null])] }, name);
+  const page = { rows: c.students.map((s, i) => ({ id: s.id, score: i ? null : 7 })) };
+  const [cc, gk] = c.columns;
+  const ok = prepare(c, cc, file("CLASS_IB404SA-Chuyen_can.xls"), page);
+  expect(ok.stop).toBe("");
+  expect(ok.warnings.join()).toContain("1 ô đã có điểm khác");
+  expect(prepare(c, cc, file("CLASS_IB404SC-Chuyen_can.xls"), page).stop).toContain("IB404SC");
+  expect(prepare(c, cc, file("CLASS_IB404SA-Giua_ky.xls"), page).stop).toContain("Giữa kỳ");
+  expect(prepare(c, gk, file("CLASS_IB404SA-Giua_ky.xls"), page).stop).toContain("Chưa có điểm");
+  expect(mismatches(ok.fill, page)).toHaveLength(4);
+  expect(mismatches(ok.fill, { rows: c.students.map((s) => ({ id: s.id, score: 10 })) })).toEqual([]);
 });

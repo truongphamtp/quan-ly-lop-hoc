@@ -15,7 +15,7 @@ let nextKey = 1;
 
 const ISSUE = { unknown: "Không có trong lớp", withdrawn: "Đã huỷ lớp", missing: "Chưa có điểm", tooHigh: "Vượt mức tối đa" };
 
-export function ExportView({ c, update, incoming, onTaken }: ViewProps & { incoming: File[]; onTaken: () => void }) {
+export function ExportView({ c, update, incoming, onTaken, onUpload }: ViewProps & { incoming: File[]; onTaken: () => void; onUpload: () => void }) {
   const ui = useUi();
   const [items, setItems] = useState<Item[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
@@ -71,6 +71,12 @@ export function ExportView({ c, update, incoming, onTaken }: ViewProps & { incom
   return (
     <div className="view">
       <div className="settings">
+        {api.mydtu.available && c.code && (
+          <div className="card row">
+            <span className="grow">Đưa điểm thẳng lên MyDTU, một hoặc nhiều lớp, không phải tải file mẫu.</span>
+            <button className="primary" onClick={onUpload}>Đưa điểm lên MyDTU…</button>
+          </div>
+        )}
         <FileDrop multiple onFiles={load}>
           Kéo file nhập điểm tải từ hệ thống (dạng CLASS_….xls) vào đây, hoặc bấm để chọn. Chọn được nhiều file cùng lúc.
         </FileDrop>

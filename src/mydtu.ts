@@ -1,6 +1,8 @@
 /** Điều khiển cửa sổ MyDTU: mở từng trang người dùng xem được rồi đọc. Không bao giờ bấm nút ghi, xoá hay điểm danh. */
-import { mydtu, readSheet } from "./api";
-import { compact, PlaceBook, readDate, readItem, tidyCode, type CalendarItem, type DateOption, type Fetched } from "./core/mydtu";
+import { mydtu, readSheet, sheetBytes } from "./api";
+import { parseTemplate, type Template } from "./core/export";
+import type { Sheet } from "./core/types";
+import { compact, PlaceBook, type GradeLink, type GradePage, readDate, readItem, tidyCode, type CalendarItem, type DateOption, type Fetched } from "./core/mydtu";
 import { parseRoster } from "./core/roster";
 import { syllabusFromPage, type Syllabus, type SyllabusPage } from "./core/syllabus";
 import { parseTerm } from "./core/term";
@@ -158,6 +160,74 @@ function act(a: Act): boolean {
   return true;
 }
 
+const percentile = (c: PortalClass) => `/sites/index.aspx?p=home_syllabus_grading_percentile&classid=${c.classId}&semesterid=${c.semesterId}`;
+
+/** Chạy bên trong trang Quy tắc tính điểm: liên kết tới trang nhập điểm của từng cột. */
+function readGradeLinks(): GradeLink[] | null {
+  if (document.readyState !== "complete") return null;
+  const clean = (s: string | null) => (s ?? "").replace(/\s+/g, " ").trim();
+  return Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href*="home_syllabus_schoolworklist"]')).map((a) => {
+    const row = a.closest("tr");
+    // Hàng chứa nhiều liên kết là hàng của cả lớp, chữ trong đó không nói lên cột nào.
+    const single = row && row.querySelectorAll('a[href*="home_syllabus_schoolworklist"]').length === 1;
+    return { href: a.href, texts: [clean(a.textContent), clean(a.title), ...(single ? Array.from(row.children).map((x) => clean(x.textContent)) : [])].filter((x) => x) };
+  });
+}
+
+/** Chạy bên trong trang nhập điểm. Chỉ đọc bảng điểm và trạng thái nút, không đọc ô mật khẩu. */
+function readGradePage(): GradePage | null {
+  if (document.readyState !== "complete") return null;
+  const query = new URLSearchParams(location.search.toLowerCase());
+  const send = document.querySelector<HTMLInputElement>('[id$="_btnSend"]');
+  const file = document.querySelector<HTMLInputElement>('input[type="file"][id$="_hpfSalary"]');
+  const score = (v: string) => (v.trim() && !isNaN(Number(v.replace(",", "."))) ? Number(v.replace(",", ".")) : null);
+  const rows: GradePage["rows"] = [];
+  document.querySelectorAll<HTMLInputElement>('input[id*="txtDiem"]').forEach((x) => {
+    if (!/txtDiem\d+$/.test(x.id)) return;
+    const id = Array.from(x.closest("tr")?.children ?? []).map((c) => (c.textContent ?? "").trim()).find((t) => /^\d{8,14}$/.test(t));
+    if (id) rows.push({ id, score: score(x.value) });
+  });
+  return {
+    page: query.get("p") ?? "",
+    classId: query.get("classid") ?? "",
+    open: !!send && !send.disabled && !!file && !file.disabled,
+    deadline: ((document.body.textContent ?? "").replace(/\s+/g, " ").match(/(Đã hết hạn nhập Điểm|Chưa đến hạn Nhập điểm|Hạn nhập Điểm)(\s*\([^)]*\))?/i)?.[0] ?? "").trim(),
+    rows,
+    attached: !!file?.hasAttribute("data-qllh-cho"),
+  };
+}
+
+/** Chạy bên trong trang nhập điểm: tải file mẫu của cột. */
+function getTemplate(): boolean {
+  const b = document.querySelector<HTMLElement>('[id$="_btnDownload"]');
+  b?.click();
+  return !!b;
+}
+
+/**
+ * Chạy bên trong trang nhập điểm: gắn file vào ô chọn file rồi dừng.
+ * Không bấm "Upload Điểm" và không đụng tới hộp mật khẩu: đó là việc của người dùng.
+ */
+function attach(name: string, base64: string, note: string): boolean {
+  const file = document.querySelector<HTMLInputElement>('input[type="file"][id$="_hpfSalary"]');
+  const send = document.querySelector<HTMLElement>('[id$="_btnSend"]');
+  if (!file || !send) return false;
+  const bytes = Uint8Array.from(atob(base64), (x) => x.charCodeAt(0));
+  const box = new DataTransfer();
+  box.items.add(new File([bytes], name, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  file.files = box.files;
+  if (file.files?.length !== 1 || file.files[0].size !== bytes.length) return false;
+  file.dispatchEvent(new Event("change", { bubbles: true }));
+  file.setAttribute("data-qllh-cho", "1");
+  const tip = document.createElement("div");
+  tip.textContent = note;
+  tip.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:9000;padding:12px 18px;background:#1f5f5b;color:#fff;font:15px sans-serif;text-align:center";
+  document.body.appendChild(tip);
+  send.style.outline = "3px solid #1f5f5b";
+  send.scrollIntoView({ block: "center" });
+  return true;
+}
+
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function call<T>(f: (...a: never[]) => T, ...args: unknown[]): Promise<T | null> {
   const out = JSON.parse(await mydtu.run(`(function(){try{return JSON.stringify((${f})(${args.map((x) => JSON.stringify(x)).join(",")}))}catch(e){return "null"}})()`));
@@ -277,6 +347,60 @@ export class Visit {
     const p = await call(readSyllabusPage);
     const s = p && syllabusFromPage(p, c.code, c.name);
     return s ? { syllabus: s, approved: p.approved } : null;
+  }
+  /** Các cột điểm của lớp trên MyDTU. */
+  async gradeLinks(c: PortalClass): Promise<GradeLink[]> {
+    this.say(`Đang mở các cột điểm của lớp ${c.code}…`);
+    await mydtu.open(percentile(c));
+    await this.until((x) => x.page.endsWith("grading_percentile") && x.classId === c.classId, `cột điểm lớp ${c.code}`);
+    return (await this.poll(async () => call(readGradeLinks), 15)) ?? [];
+  }
+  /** Mở trang nhập điểm của một cột. */
+  async gradePage(c: PortalClass, l: GradeLink): Promise<GradePage> {
+    await mydtu.open(l.href);
+    await this.until((x) => x.page.endsWith("schoolworklist") && x.classId === c.classId, "trang nhập điểm");
+    const p = await this.poll(async () => {
+      const g = await call(readGradePage);
+      return g?.page.endsWith("schoolworklist") && g.classId === c.classId && !g.attached ? g : null;
+    }, 20);
+    if (!p) throw new Error("MyDTU không mở được trang nhập điểm.");
+    return p;
+  }
+  /** File mẫu của cột đang mở. */
+  async template(): Promise<Template> {
+    this.extra.push(...(await mydtu.files()));
+    await pause(400);
+    if (!(await call(getTemplate))) throw new Error("Trang không có nút tải file mẫu.");
+    const f = await this.poll(async () => (await mydtu.files()).find((x) => /\.xlsx?$/i.test(x.name)) ?? null, 25);
+    if (!f) throw new Error("MyDTU không trả về file mẫu.");
+    return parseTemplate(await readSheet(f), f.name);
+  }
+  /** Gắn file vào trang nhập điểm rồi chờ người dùng tự bấm Upload Điểm. Trả về trang sau khi đã gửi. */
+  async submit(c: PortalClass, l: GradeLink, name: string, sheet: Sheet, note: string, skipped: () => boolean): Promise<GradePage | null> {
+    const p = await this.gradePage(c, l);
+    if (!p.open) throw new Error(p.deadline || "Nút Upload Điểm đang tắt.");
+    const bytes = await sheetBytes(sheet);
+    if (!(await call(attach, name, btoa(bytes.map((b) => String.fromCharCode(b)).join("")), note))) throw new Error("Không gắn được file vào trang nhập điểm.");
+    await mydtu.open();
+    // Người dùng xem lại và gõ mật khẩu nên không đặt giới hạn thời gian.
+    for (;;) {
+      if (this.stopped) throw new Stopped("Đã dừng.");
+      if (skipped()) return null;
+      const now = await call(readGradePage);
+      if (now && !now.attached) break;
+      await pause(700);
+    }
+    // Tải lại trang để đọc đúng điểm đã lưu, không phải điểm trang vừa hiện.
+    await pause(800);
+    return this.gradePage(c, l);
+  }
+  private async poll<T>(get: () => Promise<T | null>, seconds: number): Promise<T | null> {
+    for (const end = Date.now() + seconds * 1000; Date.now() < end; await pause(350)) {
+      if (this.stopped) throw new Stopped("Đã dừng.");
+      const x = await get();
+      if (x) return x;
+    }
+    return null;
   }
   private async file() {
     for (let i = 0; i < 60; i++) {
