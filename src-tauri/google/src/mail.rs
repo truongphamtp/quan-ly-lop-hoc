@@ -21,6 +21,9 @@ pub struct Mail {
     pub email: String,
     pub subject: String,
     pub body: String,
+    /// Bản có trình bày; rỗng thì chỉ gửi chữ thường.
+    #[serde(default)]
+    pub html: String,
 }
 
 /// Kết quả gửi một thư.
@@ -65,7 +68,14 @@ pub fn build(m: &Mail, files: &[Attachment]) -> Result<String, String> {
     }
     let to = if m.name.trim().is_empty() { m.email.clone() } else { format!("{}\r\n <{}>", header(&m.name), m.email) };
     let body = m.body.replace("\r\n", "\n").replace('\n', "\r\n");
-    let part = format!("Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n{}\r\n", lines(&STANDARD.encode(body)));
+    let text = |kind: &str, s: &str| format!("Content-Type: text/{kind}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n{}\r\n", lines(&STANDARD.encode(s)));
+    let mut part = text("plain", &body);
+    if !m.html.is_empty() {
+        // Nơi không hiện được HTML (đồng hồ, thông báo) sẽ dùng bản chữ thường.
+        let b = format!("alt{}", random()?);
+        let html = format!("<!doctype html><html lang=\"vi\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"></head><body style=\"margin:0\">{}</body></html>", m.html);
+        part = format!("Content-Type: multipart/alternative; boundary=\"{b}\"\r\n\r\n--{b}\r\n{part}--{b}\r\n{}--{b}--\r\n", text("html", &html));
+    }
     let mut out = format!("To: {to}\r\nSubject: {}\r\nMIME-Version: 1.0\r\n", header(&m.subject));
     if files.is_empty() {
         return Ok(out + &part);
@@ -140,7 +150,7 @@ mod tests {
     use std::net::TcpListener;
 
     fn mail(email: &str) -> Mail {
-        Mail { name: "Nguyễn Văn An".into(), email: email.into(), subject: "[IB404] Nhắc nộp bài thuyết trình nhóm trước buổi học thứ mười hai".into(), body: "Chào An,\nNộp bài nhé.".into() }
+        Mail { name: "Nguyễn Văn An".into(), email: email.into(), subject: "[IB404] Nhắc nộp bài thuyết trình nhóm trước buổi học thứ mười hai".into(), body: "Chào An,\nNộp bài nhé.".into(), html: String::new() }
     }
 
     #[test]
@@ -176,6 +186,17 @@ mod tests {
         assert!(!raw.contains("Bcc") && !raw.contains("\nX:"));
         assert!(raw.contains("filename*=UTF-8''a%22%0D%0AX%3A%201%20%C4%91%E1%BB%81.pdf") && raw.contains("application/octet-stream"));
         assert!(build(&mail("an@gmail.com"), &[Attachment { name: "a".into(), mime: String::new(), data: "???".into() }]).is_err());
+    }
+
+    #[test]
+    fn sends_both_versions() {
+        let m = Mail { html: "<p>Chào An</p>".into(), ..mail("an@gmail.com") };
+        let raw = build(&m, &[Attachment { name: "a.pdf".into(), mime: "application/pdf".into(), data: "aGk=".into() }]).unwrap();
+        let at = |s: &str| raw.find(s).unwrap_or_else(|| panic!("thiếu {s}"));
+        assert!(at("multipart/mixed") < at("multipart/alternative") && at("multipart/alternative") < at("text/plain") && at("text/plain") < at("text/html") && at("text/html") < at("application/pdf"));
+        let html = raw.split("text/html").nth(1).unwrap().split("\r\n\r\n").nth(1).unwrap().split("\r\n--").next().unwrap().replace("\r\n", "");
+        assert!(String::from_utf8(STANDARD.decode(html).unwrap()).unwrap().contains("<p>Chào An</p>"));
+        assert!(raw.split("\r\n").all(|l| l.len() <= 120));
     }
 
     /// Máy chủ giả trả lần lượt từng câu trả lời; "" = đóng kết nối mà không trả lời.

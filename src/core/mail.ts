@@ -117,7 +117,7 @@ function attendanceReport(c: ClassRoom, s: Student): string {
   const line = (label: string, list: typeof seen) => (list.length ? [`- ${label}: ${list.length} buổi (${dates(list)})`] : []);
   const away = [...line("Vắng không phép", of("absent")), ...line("Vắng có phép", of("excused")), ...line("Đi muộn", of("late"))];
   const free = attendance(c, s).waived.length;
-  return [`- Số buổi đã điểm danh: ${seen.length}`, ...(away.length ? away : ["- Đi học đầy đủ, đúng giờ"]), ...(free ? [`- Được miễn trừ điểm: ${free} buổi`] : [])].join("\n");
+  return [`- Số buổi đã điểm danh: ${seen.length}`, ...(away.length ? away : ["- Tình hình: Đi học đầy đủ, đúng giờ"]), ...(free ? [`- Được miễn trừ điểm: ${free} buổi`] : [])].join("\n");
 }
 /** Mọi cột điểm của một người, kèm điểm từng bài, điểm cộng và tổng. */
 function scoreReport(c: ClassRoom, s: Student): string {

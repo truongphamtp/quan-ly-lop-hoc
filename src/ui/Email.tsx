@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as api from "../api";
 import { groupsOf, membersOf } from "../core/groups";
 import * as mail from "../core/mail";
+import { mailHtml } from "../core/mailHtml";
 import type { ClassRoom, MailRecord, Student } from "../core/types";
 import { fmt, isoToVn, newId, plain } from "../core/util";
 import type { Update, ViewProps } from "./App";
@@ -348,7 +349,7 @@ function ComposeDialog({ c, note, to, without, scope, onScope, again, onClose }:
     try {
       const r = ready[at];
       await api.mail.files(d.files);
-      const o = await api.mail.send({ name: "", email: cloud.email!, subject: `[Thử] ${r.subject}`, body: r.body });
+      const o = await api.mail.send({ name: "", email: cloud.email!, subject: `[Thử] ${r.subject}`, body: r.body, html: mailHtml(r.body, c) });
       if (o.sent) ui.toast(`Đã gửi thư thử tới ${cloud.email}.`);
       else ui.toast(o.error, true);
     } catch (e) {
@@ -379,7 +380,7 @@ function ComposeDialog({ c, note, to, without, scope, onScope, again, onClose }:
         if (!ids.includes(r.student.id)) continue;
         if (stop.current) break;
         mark(r.student.id, "unsure");
-        const o = await api.mail.send({ name: mail.fullName(r.student), email: r.email, subject: r.subject, body: r.body });
+        const o = await api.mail.send({ name: mail.fullName(r.student), email: r.email, subject: r.subject, body: r.body, html: mailHtml(r.body, c) });
         mark(r.student.id, o.sent ? "sent" : o.unsure ? "unsure" : o.stop ? "wait" : "failed", o.sent ? undefined : o.error);
         if (o.stop) {
           setError(o.error);
@@ -467,7 +468,7 @@ function ComposeDialog({ c, note, to, without, scope, onScope, again, onClose }:
             <span className="grow center">Thư <b>{i + 1}</b> trong {ready.length}</span>
             <button aria-label="Thư sau" disabled={i === ready.length - 1} onClick={() => setAt(i + 1)}>›</button>
           </div>
-          <Letter to={`${mail.fullName(r.student)}, ${r.email}`} subject={r.subject} body={r.body} files={d.files.map((f) => f.name)} />
+          <Letter c={c} to={`${mail.fullName(r.student)}, ${r.email}`} subject={r.subject} body={r.body} files={d.files.map((f) => f.name)} />
           <p className="dim">{cloud.email && `Gửi từ ${cloud.email}. `}Mỗi người nhận một thư riêng. Thư đã gửi thì không thu hồi được.</p>
         </div>
       </Modal>
@@ -533,7 +534,7 @@ function ComposeDialog({ c, note, to, without, scope, onScope, again, onClose }:
             </select>
           </div>
         </div>
-        <textarea ref={body} rows={10} aria-label="Nội dung" value={d.body} placeholder="Nội dung thư. Các nút ở hàng “Chèn” tự điền thông tin riêng của từng người." onFocus={() => (focus.current = "body")} onChange={(e) => set({ body: e.target.value })} />
+        <textarea ref={body} rows={10} aria-label="Nội dung" value={d.body} placeholder={"Nội dung thư. Các nút ở hàng “Chèn” tự điền thông tin riêng của từng người.\nDòng VIẾT HOA thành tiêu đề mục, dòng bắt đầu bằng dấu - thành danh sách."} onFocus={() => (focus.current = "body")} onChange={(e) => set({ body: e.target.value })} />
         <div className="attach">
           <label className="filebtn"><UploadIcon />Đính kèm file…<input type="file" multiple onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ""; if (f.length) addFiles(f); }} /></label>
           {d.files.map((f) => <span className="tag" key={f.name}>{f.name} ({size(f.size)}) <button className="link" aria-label={`Bỏ ${f.name}`} onClick={() => set({ files: d.files.filter((x) => x !== f) })}>✕</button></span>)}
@@ -543,11 +544,22 @@ function ComposeDialog({ c, note, to, without, scope, onScope, again, onClose }:
   );
 }
 
-const Letter = (p: { to: string; subject: string; body: string; files: string[] }) => (
+/** Hiện thư đúng như người nhận thấy: đặt trong shadow DOM để kiểu dáng của ứng dụng không lẫn vào. mailHtml đã mã hoá mọi chữ. */
+function Rendered({ html }: { html: string }) {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = host.current!.shadowRoot ?? host.current!.attachShadow({ mode: "open" });
+    root.innerHTML = html;
+  }, [html]);
+  // Chặn bấm liên kết để không rời khỏi ứng dụng.
+  return <div className="text" ref={host} onClick={(e) => e.preventDefault()} />;
+}
+
+const Letter = (p: { c: ClassRoom; to: string; subject: string; body: string; files: string[] }) => (
   <div className="card letter">
     <p><span className="dim">Tới:</span> {p.to}</p>
     <p><span className="dim">Tiêu đề:</span> <b>{p.subject}</b></p>
-    <div className="text">{p.body}</div>
+    <Rendered html={mailHtml(p.body, p.c)} />
     {p.files.length > 0 && <p className="dim">Đính kèm: {p.files.join(", ")}</p>}
   </div>
 );
@@ -590,7 +602,7 @@ function LogDialog({ c, onClose, onAgain }: { c: ClassRoom; onClose: () => void;
               ))}
             </ul>
           </div>
-          <Letter to={`${name(t.id)}, ${t.email}`} subject={mail.fill(m.subject, t.values)} body={mail.fill(m.body, t.values)} files={m.files} />
+          <Letter c={c} to={`${name(t.id)}, ${t.email}`} subject={mail.fill(m.subject, t.values)} body={mail.fill(m.body, t.values)} files={m.files} />
         </div>
       </Modal>
     );

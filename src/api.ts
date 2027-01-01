@@ -174,7 +174,7 @@ const base64 = (f: File) =>
 export const mail = {
   /** File đính kèm dùng chung cho các thư gửi sau đó. */
   files: async (files: File[]): Promise<void> => invoke("mail_files", { files: await Promise.all(files.map(async (f) => ({ name: f.name, mime: f.type, data: await base64(f) }))) }),
-  send: (m: { name: string; email: string; subject: string; body: string }): Promise<SendResult> => invoke("mail_send", { mail: m }),
+  send: (m: { name: string; email: string; subject: string; body: string; html: string }): Promise<SendResult> => invoke("mail_send", { mail: m }),
 };
 
 /** Google Drive. Khi chạy thử trong trình duyệt thì không có phần này. */

@@ -4,6 +4,7 @@ import { addGroup, applyPasted, groupsOf, membersOf, moveTo, parsePasted } from 
 import { absentLast, atLimit, compose, draftProblem, issues, lastMail, leadersOf, parseEmails, putMail, setEmail, suggest, takeOver, templates, validEmail } from "../src/core/mail";
 import { applyRoster, makeSession } from "../src/core/roster";
 import { conflicts, decodeDoc, emptyDoc, encodeDoc, merge, record, unflatten } from "../src/core/sync";
+import { mailHtml } from "../src/core/mailHtml";
 import type { ClassRoom, MailRecord } from "../src/core/types";
 
 const NAMES = ["An", "Bình", "Chi", "Dũng", "Em"];
@@ -127,9 +128,29 @@ describe("tổng kết cuối môn", () => {
     expect(a.subject).toBe("[IB404F] Kết quả học tập môn Xuất nhập khẩu");
     expect(a.body).toContain("CHUYÊN CẦN\n- Số buổi đã điểm danh: 3\n- Vắng không phép: 2 buổi (04/01, 11/01)\n- Đi muộn: 1 buổi (18/01)\n- Được miễn trừ điểm: 1 buổi\n\nĐIỂM\n- Chuyên cần (10%): 9/10\n- Bài tập (40%): 7,5/10\n   + Bài 1: 7\n   + Bài 2: 8\n- Giữa kỳ (50%): 8,5/10, đã gồm 0,5 điểm cộng\nTổng điểm: 8,15/10\n\nEm");
     expect(a.blank).toEqual([]);
-    expect(b.body).toContain("- Đi học đầy đủ, đúng giờ\n");
+    expect(b.body).toContain("- Tình hình: Đi học đầy đủ, đúng giờ\n");
     expect(b.body).toContain("   + Bài 1: chưa có điểm\n   + Bài 2: 6\n- Giữa kỳ (50%): chưa có điểm\nTổng tạm tính: 3,4 trên tối đa 5 (mới gồm các cột chiếm 50%)");
     expect(b.blank).toEqual(["Điểm Giữa kỳ"]);
+  });
+});
+
+describe("trình bày thư", () => {
+  const html = (s: string) => mailHtml(s, { name: "Xuất <nhập> khẩu", code: "IB404F" });
+  it("mục, bảng điểm, danh sách, liên kết", () => {
+    const h = html("Chào An,\nDòng hai.\n\nĐIỂM\n- Giữa kỳ (20%): 8,5/10, đã gồm 0,5 điểm cộng\n- Bài tập (30%): chưa có điểm\n   + Bài 1: 7\nTổng tạm tính: 1,7 trên tối đa 2 (mới gồm các cột chiếm 20%)\n\nXem https://a.vn/x?b=1&c=2.\n- Mang máy tính\n- Đến sớm");
+    expect(h).toContain("Chào An,<br>Dòng hai.</p>");
+    expect(h).toMatch(/<h2[^>]*>ĐIỂM<\/h2><table/);
+    expect(h.match(/<table/g)!.length).toBe(3);
+    expect(h).toMatch(/Giữa kỳ <span[^>]*>20%<\/span>.*8,5\/10<\/span><br><span[^>]*>đã gồm 0,5 điểm cộng/);
+    expect(h).toMatch(/Tổng tạm tính<\/td>.*1,7 trên tối đa 2<\/span><br><span[^>]*>mới gồm các cột chiếm 20%/);
+    expect(h).toContain('<a href="https://a.vn/x?b=1&amp;c=2"');
+    expect(h.match(/<li/g)!.length).toBe(2);
+  });
+  it("không để chữ trong thư thành mã HTML", () => {
+    const h = html('<img src=x onerror=1>\n- <b>a</b>: "<i>"\n- x: y\nhttps://a.vn/"onclick="1');
+    expect(h).not.toMatch(/<(img|b|i)\b/);
+    expect(h).not.toContain('"onclick');
+    expect(h).toContain("Xuất &lt;nhập&gt; khẩu");
   });
 });
 

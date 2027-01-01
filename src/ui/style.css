@@ -189,7 +189,7 @@ button.back, button.small { display: none; }
 .line { display: flex; } .line > span { flex: none; width: 90px; padding-top: 5px; color: var(--dim); } .line > div { flex: 1; min-width: 0; }
 .line > div:not(.row) > button, .line > div:not(.row) > select, .line .tag, .attach > * { margin: 0 6px 6px 0; } .line .seg { margin-bottom: 6px; } .line input { width: 100%; } .line small { display: block; margin-top: 2px; }
 .compose > .line + .line { margin-top: 10px; }
-.letter p + p { margin-top: 6px; } .letter .text { margin: 10px 0; padding-top: 10px; border-top: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: break-word; word-break: break-word; -webkit-user-select: text; user-select: text; }
+.letter p + p { margin-top: 6px; } .letter .text { margin: 10px 0; border-radius: 8px; overflow: hidden; color-scheme: light; overflow-wrap: break-word; word-break: break-word; -webkit-user-select: text; user-select: text; }
 .center { text-align: center; } progress { width: 100%; accent-color: var(--accent); }
 .sendlist { list-style: none; padding: 0; } .sendlist li { padding: 5px 8px; border-bottom: 1px solid var(--line); } .sendlist button.on { font-weight: 600; }
 .sentto { max-height: 190px; } button.mailrow { display: block; width: 100%; text-align: left; color: var(--text); font-weight: 400; white-space: normal; }
