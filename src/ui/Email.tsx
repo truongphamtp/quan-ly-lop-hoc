@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../api";
 import { groupsOf, membersOf } from "../core/groups";
 import * as mail from "../core/mail";
@@ -50,12 +50,12 @@ interface Draft extends mail.Draft {
   files: File[];
 }
 
-export function EmailView({ c, update, note, tabs }: ViewProps & { note: Update; tabs: ReactNode }) {
+export function EmailView({ c, update, note, group }: ViewProps & { note: Update; group?: string }) {
   const table = useRef<HTMLTableElement>(null);
   const [query, setQuery] = useState("");
   const [onlyBad, setOnlyBad] = useState(false);
   const [scope, setScope] = useState<Scope>("all");
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState(() => (group ? membersOf(c, group).map((s) => s.id) : []));
   const [teams, setTeams] = useState<string[]>([]);
   const before = useRef<{ teams: string; picked: string[] } | null>(null);
   /** Soạn tiếp cho những người chưa nhận được của một đợt thư cũ. */
@@ -109,7 +109,6 @@ export function EmailView({ c, update, note, tabs }: ViewProps & { note: Update;
     <div className="view split">
       <div className="pane mailpane">
         <div className="bar row">
-          {tabs}
           <input className="grow" type="search" placeholder="Tìm sinh viên" aria-label="Tìm sinh viên" value={query} onChange={(e) => setQuery(e.target.value)} />
           <button onClick={() => setDialog("paste")}>Dán email từ Excel…</button>
           <button disabled={!c.mails?.length} onClick={() => setDialog("log")}>Thư đã gửi</button>

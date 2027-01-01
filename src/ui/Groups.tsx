@@ -1,27 +1,15 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState } from "react";
 import * as api from "../api";
 import { addGroup, applyPasted, divide, dropOwn, groupSheet, groupsOf, inputsOf, membersOf, moveTo, ownGrades, parsePasted, removeGroup, setByGroup, setGroupGrade } from "../core/groups";
 import type { Student } from "../core/types";
 import { fmt, parseNum, plain } from "../core/util";
-import type { Update, ViewProps } from "./App";
-import { EmailView } from "./Email";
+import type { ViewProps } from "./App";
 import { cellKeys, Field, Modal, NumInput, TextInput, useUi } from "./kit";
 
 const full = (s: Student) => `${s.last} ${s.first}`;
 
-export function GroupsView({ note, onGrade, ...p }: ViewProps & { note: Update; onGrade: () => void }) {
-  const [email, setEmail] = useState(false);
-  const tabs = (
-    <span className="seg" role="group" aria-label="Phần đang xem">
-      <button className={email ? "" : "on"} aria-pressed={!email} onClick={() => setEmail(false)}>Nhóm</button>
-      <button className={email ? "on" : ""} aria-pressed={email} onClick={() => setEmail(true)}>Email</button>
-    </span>
-  );
-  return email ? <EmailView {...p} note={note} tabs={tabs} /> : <Divide {...p} onGrade={onGrade} tabs={tabs} />;
-}
-
 /** Chia nhóm cho cả kỳ. Chọn sinh viên ở bất kỳ đâu rồi bấm vào nhóm cần chuyển tới. */
-function Divide({ c, update, onGrade, tabs }: ViewProps & { onGrade: () => void; tabs: ReactNode }) {
+export function GroupsView({ c, update, onGrade, onMail }: ViewProps & { onGrade: () => void; onMail: (group: string) => void }) {
   const ui = useUi();
   const [picked, setPicked] = useState<string[]>([]);
   const [query, setQuery] = useState("");
@@ -63,7 +51,6 @@ function Divide({ c, update, onGrade, tabs }: ViewProps & { onGrade: () => void;
     <div className="view split">
       <div className="pane">
         <div className="bar row">
-          {tabs}
           <input className="grow" type="search" placeholder="Tìm sinh viên" aria-label="Tìm sinh viên" value={query} onChange={(e) => setQuery(e.target.value)} />
           <button className={groups.length ? "" : "primary"} disabled={!c.students.length} onClick={() => setDialog("divide")}>Chia ngẫu nhiên…</button>
           <button onClick={() => setDialog("paste")}>Dán từ Excel…</button>
@@ -110,6 +97,7 @@ function Divide({ c, update, onGrade, tabs }: ViewProps & { onGrade: () => void;
                       </div>
                     ))}
                   </div>
+                  {members.length > 0 && !chosen.length && <button className="link" style={{ alignSelf: "flex-start" }} aria-label={`Gửi email cho ${g.name}`} onClick={() => onMail(g.id)}>Gửi email cho nhóm</button>}
                   {chosen.length > 0 && <button className="primary" onClick={() => move(g.id)}>Chuyển vào đây</button>}
                 </div>
               );
@@ -218,7 +206,7 @@ export function GroupGrades({ c, update }: ViewProps) {
   const groups = groupsOf(c);
   const inputs = c.columns.flatMap((col) => inputsOf(col).map((x) => ({ x, col, name: x === col ? col.name : `${col.name}: ${x.name}` })));
   const used = inputs.filter((i) => i.x.byGroup);
-  if (!groups.length) return <div className="empty"><h2>Lớp chưa chia nhóm</h2><p className="dim">Chia nhóm trong tab Nhóm &amp; Email trước, rồi quay lại đây để chấm.</p></div>;
+  if (!groups.length) return <div className="empty"><h2>Lớp chưa chia nhóm</h2><p className="dim">Chia nhóm trong tab Nhóm trước, rồi quay lại đây để chấm.</p></div>;
 
   const toggle = async (id: string, name: string, on: boolean) => {
     if (!on && Object.keys(c.groupGrades?.[id] ?? {}).length && !(await ui.ask({ title: `Thôi chấm “${name}” theo nhóm?`, text: "Điểm nhóm đã nhập được chép xuống từng sinh viên.", ok: "Chuyển" }))) return;

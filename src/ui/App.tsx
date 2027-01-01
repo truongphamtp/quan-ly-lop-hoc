@@ -17,6 +17,7 @@ import { MyDtuDialog, type Taken } from "./MyDtu";
 import { UploadDialog } from "./Upload";
 import { NewClassDialog } from "./NewClass";
 import { SettingsView } from "./Settings";
+import { EmailView } from "./Email";
 import { GroupsView } from "./Groups";
 import { StatementView } from "./Statement";
 import { StudentsView } from "./Students";
@@ -32,7 +33,8 @@ const TABS = [
   ["attendance", "Điểm danh"],
   ["grades", "Bảng điểm"],
   ["students", "Sinh viên"],
-  ["groups", "Nhóm & Email"],
+  ["groups", "Nhóm"],
+  ["email", "Email"],
   ["export", "Xuất điểm"],
   ["logbook", "Sổ đầu bài"],
   ["settings", "Quy định & cài đặt"],
@@ -140,8 +142,10 @@ function Shell() {
   const [loadError, setLoadError] = useState("");
   const [currentId, setCurrentId] = useState("");
   const [tab, setTab] = useState<Tab>("attendance");
-  /** Mở bảng điểm ở phần chấm theo nhóm, khi đi từ tab Nhóm & Email sang. */
+  /** Mở bảng điểm ở phần chấm theo nhóm, khi đi từ tab Nhóm sang. */
   const [gradeGroups, setGradeGroups] = useState(false);
+  /** Nhóm được chọn sẵn khi bấm “Gửi email” ở tab Nhóm. */
+  const [mailGroup, setMailGroup] = useState<string>();
   const [dialog, setDialog] = useState<"new" | "import" | "cloud" | "mydtu" | "upload" | "syllabus" | null>(null);
   /** Lớp mà người dùng không muốn được nhắc chọn đề cương. */
   const [quiet, setQuiet] = useState<string[]>(() => (localStorage.getItem("khong-nhac-de-cuong") ?? "").split(" "));
@@ -420,7 +424,7 @@ function Shell() {
               </div>
               <div className="tabs" role="tablist">
                 {TABS.map(([id, label]) => (
-                  <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => { setTab(id); setGradeGroups(false); }}>{label}</button>
+                  <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => { setTab(id); setGradeGroups(false); setMailGroup(undefined); }}>{label}</button>
                 ))}
               </div>
             </div>
@@ -435,7 +439,8 @@ function Shell() {
             {tab === "attendance" && <AttendanceView key={c.id} c={c} update={update} />}
             {tab === "grades" && <GradesView key={c.id} c={c} update={update} startByGroup={gradeGroups} />}
             {tab === "students" && <StudentsView key={c.id} c={c} update={update} />}
-            {tab === "groups" && <GroupsView key={c.id} c={c} update={update} note={note} onGrade={() => { setGradeGroups(true); setTab("grades"); }} />}
+            {tab === "groups" && <GroupsView key={c.id} c={c} update={update} onGrade={() => { setGradeGroups(true); setTab("grades"); }} onMail={(g) => { setMailGroup(g); setTab("email"); }} />}
+            {tab === "email" && <EmailView key={c.id} c={c} update={update} note={note} group={mailGroup} />}
             {tab === "export" && <ExportView key={c.id} c={c} update={update} incoming={forms.filter((x) => x.id === c.id).map((x) => x.file)} onTaken={() => setForms(forms.filter((x) => x.id !== c.id))} onUpload={() => setDialog("upload")} />}
             {tab === "logbook" && <LogbookView key={c.id} c={c} update={update} classes={classes} edit={editClass} />}
             {tab === "settings" && <SettingsView key={c.id} c={c} update={update} classes={classes} edit={editClass} onDelete={remove} />}
