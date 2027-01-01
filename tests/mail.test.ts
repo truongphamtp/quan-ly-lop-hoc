@@ -50,6 +50,28 @@ describe("email sinh viên", () => {
   });
 });
 
+describe("dán nhóm 4 cột", () => {
+  it("MSSV hoặc họ tên, nhóm, email, đề tài; ô trống không bị lấy nhầm cột khác", () => {
+    const c = sample();
+    const p = parsePasted(c, "MSSV\tNhóm\tEmail\tĐề tài\n300\t1\tan@gmail.com\tL/C\nLê Văn Bình\tNhóm 1\t\t\n302\t2\t\tVận đơn\n303\t\td@gmail.com\tL/C\n304\t2\tem.gmail.com\t");
+    expect(p.skipped).toEqual([]);
+    applyPasted(c, p);
+    expect(groupsOf(c).map((g) => [g.name, g.topic, membersOf(c, g.id).map((s) => s.id)])).toEqual([["Nhóm 1", "L/C", ["300", "301"]], ["Nhóm 2", "Vận đơn", ["302", "304"]]]);
+    expect(c.students.map((s) => s.email)).toEqual(["an@gmail.com", undefined, undefined, "d@gmail.com", "em.gmail.com"]);
+    expect(issues(c).get("304")!.kind).toBe("bad");
+    const d = sample();
+    const q = parsePasted(d, "300\t1\t\t\tX\n301\t1\tb@gmail.com\tL/C\tx\n302\t2\t\t\t\n303\t2\td@gmail.com\t\t x \n304\t\te@gmail.com\t\tX");
+    applyPasted(d, q);
+    expect([q.twice, groupsOf(d).map((g) => [g.name, g.topic, g.leader])]).toEqual([["Nhóm 1"], [["Nhóm 1", "L/C", "300"], ["Nhóm 2", undefined, "303"]]]);
+    expect(d.students[4]).toMatchObject({ email: "e@gmail.com" });
+    // Có thêm cột số thứ tự ở đầu vẫn nhận ra dấu X.
+    expect(parsePasted(sample(), "1\t300\t1\ta@gmail.com\tL/C\tX\n2\t301\t1\tb@gmail.com\t\t").rows.map((r) => [r.group, r.topic, !!r.leader])).toEqual([["Nhóm 1", "L/C", true], ["Nhóm 1", "", false]]);
+    // Chưa chép đủ cột vẫn nhận được.
+    expect(parsePasted(c, "300\t3\n301\t3").rows.map((r) => r.group)).toEqual(["Nhóm 3", "Nhóm 3"]);
+    expect(parsePasted(c, "300\t3\ta@gmail.com\n301\t3\tb@gmail.com").rows.map((r) => [r.group, r.email])).toEqual([["Nhóm 3", "a@gmail.com"], ["Nhóm 3", "b@gmail.com"]]);
+  });
+});
+
 describe("người nhận và nội dung", () => {
   it("chỉ gửi nhóm trưởng; nhóm thiếu nhóm trưởng được nêu tên", () => {
     const c = sample();

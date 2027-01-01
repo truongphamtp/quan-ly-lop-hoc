@@ -177,6 +177,7 @@ function PasteDialog({ c, update, onClose }: ViewProps & { onClose: () => void }
   }
   const grouped = p.rows.filter((r) => r.group).length;
   const emails = p.rows.filter((r) => r.email).length;
+  const leaders = p.rows.filter((r) => r.leader).length;
   const done = [grouped && `xếp nhóm cho ${grouped} người`, emails && `lưu ${emails} email`].filter(Boolean).join(", ");
   const go = () => {
     update((d) => applyPasted(d, p));
@@ -186,10 +187,24 @@ function PasteDialog({ c, update, onClose }: ViewProps & { onClose: () => void }
   return (
     <Modal wide title="Dán danh sách nhóm từ Excel" onClose={onClose} footer={<><button className="quiet" onClick={onClose}>Huỷ</button><button className="primary" disabled={!p.rows.length} onClick={go}>{grouped || !emails ? "Xếp nhóm" : "Lưu email"}</button></>}>
       <div className="stack">
-        <Field label="Chép các cột trong Excel rồi dán vào đây" hint="Mỗi dòng cần mã sinh viên hoặc họ tên, rồi đến nhóm. Có thể thêm cột đề tài sau cột nhóm, cột email và cột vai trò (ghi “Nhóm trưởng”) ở vị trí nào cũng được.">
-          <textarea autoFocus rows={8} aria-label="Danh sách nhóm" value={raw} placeholder={"30201234567\t1\tThanh toán L/C\tten.sinhvien@gmail.com"} onChange={(e) => setRaw(e.target.value)} />
+        <div>
+          <p>Trong Excel, xếp 5 cột theo thứ tự này rồi chép và dán vào ô dưới. Chỉ hai cột đầu là bắt buộc.</p>
+          <div className="tablebox example">
+            <table>
+              <thead><tr><th>MSSV hoặc họ tên</th><th>Nhóm (tên hoặc số)</th><th>Email</th><th>Đề tài</th><th>Nhóm trưởng (điền X)</th></tr></thead>
+              <tbody>
+                <tr><td>30201234567</td><td>1</td><td>ten.sinhvien@gmail.com</td><td>Thanh toán L/C</td><td>X</td></tr>
+                <tr><td>Nguyễn Văn An</td><td>1</td><td>an.nguyen@gmail.com</td><td /><td /></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <Field label="Dán vào đây">
+          <textarea autoFocus rows={8} aria-label="Danh sách nhóm" value={raw} onChange={(e) => setRaw(e.target.value)} />
         </Field>
-        {p.rows.length > 0 && <div className="note ok">Nhận ra {p.rows.length} người{sizes.size > 0 && `, ${sizes.size} nhóm: ${[...sizes.values()].map((g) => `${g.name} (${g.n})`).join(", ")}`}.{emails > 0 && ` Có email của ${emails} người.`}</div>}
+        {p.rows.length > 0 && <div className="note ok">Nhận ra {p.rows.length} người{sizes.size > 0 && `, ${sizes.size} nhóm: ${[...sizes.values()].map((g) => `${g.name} (${g.n})`).join(", ")}`}.{emails > 0 && ` Có email của ${emails} người.`}{leaders > 0 && ` Có nhóm trưởng của ${leaders} nhóm.`}</div>}
+        {p.twice.length > 0 && <div className="note">{p.twice.join(", ")} có hơn một người điền X. Ứng dụng lấy người đầu tiên.</div>}
+        {grouped > 0 && p.rows.length > grouped && <div className="note">{p.rows.length - grouped} người không ghi nhóm nên chỉ lưu email.</div>}
         {p.skipped.length > 0 && <div className="note">Bỏ qua {p.skipped.length} dòng:<ul>{p.skipped.slice(0, 8).map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
       </div>
     </Modal>

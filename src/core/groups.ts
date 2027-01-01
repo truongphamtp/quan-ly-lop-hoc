@@ -129,9 +129,13 @@ export interface Pasted {
   rows: { id: string; group: string; topic: string; email?: string; leader?: boolean }[];
   /** Dòng không khớp sinh viên nào, hoặc không có tên nhóm. */
   skipped: string[];
+  /** Nhóm có từ hai người được đánh dấu nhóm trưởng; lấy người đầu tiên. */
+  twice: string[];
 }
 
 const LEADER = /^(nhom truong|truong nhom|leader)$/;
+/** Ô đánh dấu nhóm trưởng: X, hoặc ghi chữ “Nhóm trưởng”. */
+const isMark = (x: string) => /^(x|✓|✔|☑|★)$/i.test(x) || LEADER.test(plain(x));
 /** Tìm sinh viên ở từng dòng dán từ Excel, theo mã hoặc họ tên. Email và vai trò nhóm trưởng được tách ra, ở cột nào cũng được. */
 export function matchRows(c: ClassRoom, raw: string) {
   const skipped: string[] = [];
@@ -163,8 +167,12 @@ export function matchRows(c: ClassRoom, raw: string) {
     }
     if (!s) return void ((n > 0 || email) && skipped.push(all.filter(Boolean).join(" ")));
     const own = new Set([s.last, s.first, `${s.last} ${s.first}`, s.dob, s.id].map(plain));
+    // Xếp đúng cột như hướng dẫn (MSSV, nhóm, email, đề tài, nhóm trưởng): ô nào để trống thì hiểu là trống, không lấy cột sau lấp vào.
+    const [, group = "", mail = "", topic = "", mark = ""] = all;
+    const exact = (all.length === 4 || all.length === 5) && at === 0 && !findEmail(all[0]) && !findEmail(group) && !(group && own.has(plain(group))) && (!mail || !!findEmail(mail) || /^\S+\.\S+$/.test(mail));
+    if (exact) return void found.push({ s, before: "", after: [group, topic], email: findEmail(mail) || mail, leader: isMark(mark) });
     const after = cells.slice(at + 1).filter((x) => x && !own.has(plain(x)));
-    found.push({ s, before: at > 0 ? cells[0] : "", after: after.filter((x) => !LEADER.test(plain(x))), email, leader: after.some((x) => LEADER.test(plain(x))) });
+    found.push({ s, before: at > 0 ? cells[0] : "", after: after.filter((x, i) => !(i ? isMark(x) : LEADER.test(plain(x)))), email, leader: after.some((x, i) => (i ? isMark(x) : LEADER.test(plain(x)))) });
   });
   return { found, skipped };
 }
@@ -172,7 +180,8 @@ export function matchRows(c: ClassRoom, raw: string) {
 /** Đọc danh sách dán từ Excel: mỗi dòng có mã sinh viên (hoặc họ tên) rồi tới nhóm, và có thể thêm đề tài, email, vai trò. */
 export function parsePasted(c: ClassRoom, raw: string): Pasted {
   const { found, skipped } = matchRows(c, raw);
-  const out: Pasted = { rows: [], skipped };
+  const out: Pasted = { rows: [], skipped, twice: [] };
+  const led = new Set<string>();
   // Cột nhóm chỉ nằm trước mã sinh viên khi không dòng nào có gì ở sau; nếu không, cột đầu là số thứ tự.
   const numbers = found.map((x) => x.before);
   const counting = found.length > 1 && numbers.every((x) => /^\d+$/.test(x)) && new Set(numbers).size === found.length;
@@ -183,7 +192,13 @@ export function parsePasted(c: ClassRoom, raw: string): Pasted {
     if (leading) above = before || above;
     const name = (leading ? above : after[0]) ?? "";
     if (!name && !email) out.skipped.push(`${s.last} ${s.first} (không có nhóm)`);
-    else out.rows.push({ id: s.id, group: /^\d+$/.test(name) ? `Nhóm ${Number(name)}` : name, topic: after[1] ?? "", ...(email && { email }), ...(leader && name && { leader }) });
+    else {
+      const group = /^\d+$/.test(name) ? `Nhóm ${Number(name)}` : name;
+      const first = leader && !!name && !led.has(plain(group));
+      if (leader && name && !first && !out.twice.includes(group)) out.twice.push(group);
+      if (first) led.add(plain(group));
+      out.rows.push({ id: s.id, group, topic: after[1] ?? "", ...(email && { email }), ...(first && { leader: true }) });
+    }
   }
   return out;
 }

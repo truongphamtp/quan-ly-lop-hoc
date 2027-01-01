@@ -93,7 +93,7 @@ describe("nhóm", () => {
     const q = parsePasted(c, "Nhóm A\tle van an\n\tLê Văn Chi\nNhóm B\tLê Văn Em");
     expect(q.rows.map((r) => r.group)).toEqual(["Nhóm A", "Nhóm A", "Nhóm B"]);
     applyPasted(c, q);
-    applyPasted(c, { rows: [{ id: "301", group: "NHOM a", topic: "Vận đơn" }], skipped: [] });
+    applyPasted(c, { rows: [{ id: "301", group: "NHOM a", topic: "Vận đơn" }], skipped: [], twice: [] });
     expect(groupsOf(c).map((g) => [g.name, g.topic, membersOf(c, g.id).length])).toEqual([["Nhóm A", "Vận đơn", 3], ["Nhóm B", undefined, 1]]);
     expect(groupSheet(c).rows.slice(-1)[0]).toEqual(["Chưa có nhóm", "", 1, "303", "Lê Văn", "Dũng", ""]);
   });
