@@ -1,15 +1,27 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import * as api from "../api";
 import { addGroup, applyPasted, divide, dropOwn, groupSheet, groupsOf, inputsOf, membersOf, moveTo, ownGrades, parsePasted, removeGroup, setByGroup, setGroupGrade } from "../core/groups";
 import type { Student } from "../core/types";
 import { fmt, parseNum, plain } from "../core/util";
-import type { ViewProps } from "./App";
+import type { Update, ViewProps } from "./App";
+import { EmailView } from "./Email";
 import { cellKeys, Field, Modal, NumInput, TextInput, useUi } from "./kit";
 
 const full = (s: Student) => `${s.last} ${s.first}`;
 
+export function GroupsView({ note, onGrade, ...p }: ViewProps & { note: Update; onGrade: () => void }) {
+  const [email, setEmail] = useState(false);
+  const tabs = (
+    <span className="seg" role="group" aria-label="Phần đang xem">
+      <button className={email ? "" : "on"} aria-pressed={!email} onClick={() => setEmail(false)}>Nhóm</button>
+      <button className={email ? "on" : ""} aria-pressed={email} onClick={() => setEmail(true)}>Email</button>
+    </span>
+  );
+  return email ? <EmailView {...p} note={note} tabs={tabs} /> : <Divide {...p} onGrade={onGrade} tabs={tabs} />;
+}
+
 /** Chia nhóm cho cả kỳ. Chọn sinh viên ở bất kỳ đâu rồi bấm vào nhóm cần chuyển tới. */
-export function GroupsView({ c, update, onGrade }: ViewProps & { onGrade: () => void }) {
+function Divide({ c, update, onGrade, tabs }: ViewProps & { onGrade: () => void; tabs: ReactNode }) {
   const ui = useUi();
   const [picked, setPicked] = useState<string[]>([]);
   const [query, setQuery] = useState("");
@@ -51,6 +63,7 @@ export function GroupsView({ c, update, onGrade }: ViewProps & { onGrade: () => 
     <div className="view split">
       <div className="pane">
         <div className="bar row">
+          {tabs}
           <input className="grow" type="search" placeholder="Tìm sinh viên" aria-label="Tìm sinh viên" value={query} onChange={(e) => setQuery(e.target.value)} />
           <button className={groups.length ? "" : "primary"} disabled={!c.students.length} onClick={() => setDialog("divide")}>Chia ngẫu nhiên…</button>
           <button onClick={() => setDialog("paste")}>Dán từ Excel…</button>
@@ -158,21 +171,25 @@ function PasteDialog({ c, update, onClose }: ViewProps & { onClose: () => void }
   const p = useMemo(() => parsePasted(c, raw), [c, raw]);
   const sizes = new Map<string, { name: string; n: number }>();
   for (const r of p.rows) {
+    if (!r.group) continue;
     const k = plain(r.group);
     sizes.set(k, { name: sizes.get(k)?.name ?? r.group, n: (sizes.get(k)?.n ?? 0) + 1 });
   }
+  const grouped = p.rows.filter((r) => r.group).length;
+  const emails = p.rows.filter((r) => r.email).length;
+  const done = [grouped && `xếp nhóm cho ${grouped} người`, emails && `lưu ${emails} email`].filter(Boolean).join(", ");
   const go = () => {
     update((d) => applyPasted(d, p));
-    ui.toast(`Đã xếp nhóm cho ${p.rows.length} người.`);
+    ui.toast(`Đã ${done}.`);
     onClose();
   };
   return (
-    <Modal wide title="Dán danh sách nhóm từ Excel" onClose={onClose} footer={<><button className="quiet" onClick={onClose}>Huỷ</button><button className="primary" disabled={!p.rows.length} onClick={go}>Xếp nhóm</button></>}>
+    <Modal wide title="Dán danh sách nhóm từ Excel" onClose={onClose} footer={<><button className="quiet" onClick={onClose}>Huỷ</button><button className="primary" disabled={!p.rows.length} onClick={go}>{grouped || !emails ? "Xếp nhóm" : "Lưu email"}</button></>}>
       <div className="stack">
-        <Field label="Chép các cột trong Excel rồi dán vào đây" hint="Mỗi dòng cần mã sinh viên hoặc họ tên, rồi đến nhóm. Có thể thêm cột đề tài sau cột nhóm.">
-          <textarea autoFocus rows={8} aria-label="Danh sách nhóm" value={raw} placeholder={"30201234567\t1\tThanh toán L/C"} onChange={(e) => setRaw(e.target.value)} />
+        <Field label="Chép các cột trong Excel rồi dán vào đây" hint="Mỗi dòng cần mã sinh viên hoặc họ tên, rồi đến nhóm. Có thể thêm cột đề tài sau cột nhóm, cột email và cột vai trò (ghi “Nhóm trưởng”) ở vị trí nào cũng được.">
+          <textarea autoFocus rows={8} aria-label="Danh sách nhóm" value={raw} placeholder={"30201234567\t1\tThanh toán L/C\tten.sinhvien@gmail.com"} onChange={(e) => setRaw(e.target.value)} />
         </Field>
-        {p.rows.length > 0 && <div className="note ok">Nhận ra {p.rows.length} người, {sizes.size} nhóm: {[...sizes.values()].map((g) => `${g.name} (${g.n})`).join(", ")}</div>}
+        {p.rows.length > 0 && <div className="note ok">Nhận ra {p.rows.length} người{sizes.size > 0 && `, ${sizes.size} nhóm: ${[...sizes.values()].map((g) => `${g.name} (${g.n})`).join(", ")}`}.{emails > 0 && ` Có email của ${emails} người.`}</div>}
         {p.skipped.length > 0 && <div className="note">Bỏ qua {p.skipped.length} dòng:<ul>{p.skipped.slice(0, 8).map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
       </div>
     </Modal>
@@ -186,7 +203,7 @@ export function GroupGrades({ c, update }: ViewProps) {
   const groups = groupsOf(c);
   const inputs = c.columns.flatMap((col) => inputsOf(col).map((x) => ({ x, col, name: x === col ? col.name : `${col.name}: ${x.name}` })));
   const used = inputs.filter((i) => i.x.byGroup);
-  if (!groups.length) return <div className="empty"><h2>Lớp chưa chia nhóm</h2><p className="dim">Chia nhóm trong tab Nhóm trước, rồi quay lại đây để chấm.</p></div>;
+  if (!groups.length) return <div className="empty"><h2>Lớp chưa chia nhóm</h2><p className="dim">Chia nhóm trong tab Nhóm &amp; Email trước, rồi quay lại đây để chấm.</p></div>;
 
   const toggle = async (id: string, name: string, on: boolean) => {
     if (!on && Object.keys(c.groupGrades?.[id] ?? {}).length && !(await ui.ask({ title: `Thôi chấm “${name}” theo nhóm?`, text: "Điểm nhóm đã nhập được chép xuống từng sinh viên.", ok: "Chuyển" }))) return;

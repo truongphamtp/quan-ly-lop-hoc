@@ -1,15 +1,19 @@
 //! Lệnh Google Drive cho giao diện. Gọi mạng trên luồng riêng để không làm đơ cửa sổ.
 use crate::store::Store;
+use google::mail::{self, Attachment, Mail, Outcome};
 use google::{Config, Drive, DriveFile, Person, Session};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::time::Duration;
 use tauri::{AppHandle, Manager, State};
 
 #[derive(Default)]
 pub struct Cloud {
     session: Mutex<Option<Session>>,
     cancel: AtomicBool,
+    /// File đính kèm của đợt thư đang gửi, đưa vào một lần để không phải chuyển lại cho từng thư.
+    files: Mutex<Vec<Attachment>>,
 }
 
 /// Mã ứng dụng đăng ký với Google, đưa vào lúc tạo bản cài. Không có thì phần Google bị ẩn.
@@ -72,9 +76,17 @@ async fn drive<T: Send + 'static>(app: AppHandle, f: impl FnOnce(&mut Drive) -> 
 }
 
 #[derive(Serialize)]
+pub struct Signed {
+    email: String,
+    mail: bool,
+}
+
+#[derive(Serialize)]
 pub struct Status {
     available: bool,
     email: Option<String>,
+    /// Đã được phép gửi thư.
+    mail: bool,
 }
 
 #[tauri::command]
@@ -84,7 +96,7 @@ pub fn google_status(store: State<Store>, cloud: State<Cloud>) -> Result<Status,
     if s.is_none() && available {
         *s = store.google()?.and_then(|t| serde_json::from_str(&t).ok());
     }
-    Ok(Status { available, email: s.as_ref().map(|s| s.email.clone()) })
+    Ok(Status { available, email: s.as_ref().map(|s| s.email.clone()), mail: s.as_ref().is_some_and(|s| s.mail) })
 }
 
 fn keep(app: &AppHandle, s: Session) -> Result<(), String> {
@@ -94,15 +106,72 @@ fn keep(app: &AppHandle, s: Session) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn google_sign_in(app: AppHandle) -> Result<String, String> {
+pub async fn google_sign_in(app: AppHandle) -> Result<Signed, String> {
     work(move || {
         let c = config().ok_or("Bản cài này chưa có phần đăng nhập Google.")?;
         let cloud = app.state::<Cloud>();
         cloud.cancel.store(false, Ordering::Relaxed);
-        let (s, _) = google::sign_in(&c, None, None, |u| open_page(&app, u), &cloud.cancel)?;
-        let email = s.email.clone();
+        // Đăng nhập lại thì xin đủ các quyền đang có, để không mất quyền gửi thư.
+        let mail = may_mail(&cloud)?;
+        let (s, _) = google::sign_in(&c, None, None, mail, |u| open_page(&app, u), &cloud.cancel)?;
+        let out = Signed { email: s.email.clone(), mail: s.mail };
         keep(&app, s)?;
-        Ok(email)
+        Ok(out)
+    })
+    .await
+}
+
+fn may_mail(cloud: &Cloud) -> Result<bool, String> {
+    Ok(cloud.session.lock().map_err(|e| e.to_string())?.as_ref().is_some_and(|s| s.mail))
+}
+
+/// Xin quyền gửi thư, chỉ gọi khi người dùng bấm nút cho phép. Chưa đăng nhập thì đăng nhập luôn.
+#[tauri::command]
+pub async fn google_allow_mail(app: AppHandle) -> Result<Signed, String> {
+    work(move || {
+        let c = config().ok_or("Bản cài này chưa có phần đăng nhập Google.")?;
+        let cloud = app.state::<Cloud>();
+        let email = cloud.session.lock().map_err(|e| e.to_string())?.as_ref().map(|s| s.email.clone());
+        cloud.cancel.store(false, Ordering::Relaxed);
+        let (s, _) = google::sign_in(&c, email.as_deref(), None, true, |u| open_page(&app, u), &cloud.cancel)?;
+        if let Some(email) = email.filter(|e| *e != s.email) {
+            return Err(format!("Bạn vừa chọn tài khoản {}, nhưng ứng dụng đang dùng {email}. Hãy chọn lại đúng tài khoản.", s.email));
+        }
+        if !s.mail {
+            return Err("Bạn chưa cho phép gửi thư. Hãy thử lại và đánh dấu vào ô cho phép gửi email.".into());
+        }
+        let out = Signed { email: s.email.clone(), mail: true };
+        keep(&app, s)?;
+        Ok(out)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn mail_files(cloud: State<Cloud>, files: Vec<Attachment>) -> Result<(), String> {
+    *cloud.files.lock().map_err(|e| e.to_string())? = files;
+    Ok(())
+}
+
+/// Gửi một thư. Lỗi nằm trong kết quả để giao diện biết nên dừng hay gửi tiếp người sau.
+#[tauri::command]
+pub async fn mail_send(app: AppHandle, mail: Mail) -> Result<Outcome, String> {
+    work(move || {
+        let fail = |error: String| Ok(Outcome { stop: true, error, ..Default::default() });
+        let Some(c) = config() else { return fail(NEED_SIGN_IN.into()) };
+        let cloud = app.state::<Cloud>();
+        let raw = match mail::build(&mail, &cloud.files.lock().map_err(|e| e.to_string())?) {
+            Ok(r) => r,
+            Err(error) => return Ok(Outcome { error, ..Default::default() }),
+        };
+        let token = match cloud.session.lock().map_err(|e| e.to_string())?.as_mut() {
+            Some(s) => mail::access(&c, s),
+            None => return fail(NEED_SIGN_IN.into()),
+        };
+        match token {
+            Ok(t) => Ok(mail::send(&c, &t, &raw, &[Duration::from_secs(3), Duration::from_secs(10)])),
+            Err(e) => fail(e),
+        }
     })
     .await
 }
@@ -115,7 +184,8 @@ pub async fn google_pick(app: AppHandle, ids: Vec<String>) -> Result<Vec<String>
         let cloud = app.state::<Cloud>();
         let email = cloud.session.lock().map_err(|e| e.to_string())?.as_ref().map(|s| s.email.clone()).ok_or(NEED_SIGN_IN)?;
         cloud.cancel.store(false, Ordering::Relaxed);
-        let (s, picked) = google::sign_in(&c, Some(&email), Some(&ids), |u| open_page(&app, u), &cloud.cancel)?;
+        let mail = may_mail(&cloud)?;
+        let (s, picked) = google::sign_in(&c, Some(&email), Some(&ids), mail, |u| open_page(&app, u), &cloud.cancel)?;
         if s.email != email {
             return Err(format!("Bạn vừa chọn tài khoản {}, nhưng ứng dụng đang dùng {email}. Hãy chọn lại đúng tài khoản.", s.email));
         }

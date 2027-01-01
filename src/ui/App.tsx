@@ -32,7 +32,7 @@ const TABS = [
   ["attendance", "Điểm danh"],
   ["grades", "Bảng điểm"],
   ["students", "Sinh viên"],
-  ["groups", "Nhóm"],
+  ["groups", "Nhóm & Email"],
   ["export", "Xuất điểm"],
   ["logbook", "Sổ đầu bài"],
   ["settings", "Quy định & cài đặt"],
@@ -140,7 +140,7 @@ function Shell() {
   const [loadError, setLoadError] = useState("");
   const [currentId, setCurrentId] = useState("");
   const [tab, setTab] = useState<Tab>("attendance");
-  /** Mở bảng điểm ở phần chấm theo nhóm, khi đi từ tab Nhóm sang. */
+  /** Mở bảng điểm ở phần chấm theo nhóm, khi đi từ tab Nhóm & Email sang. */
   const [gradeGroups, setGradeGroups] = useState(false);
   const [dialog, setDialog] = useState<"new" | "import" | "cloud" | "mydtu" | "upload" | "syllabus" | null>(null);
   /** Lớp mà người dùng không muốn được nhắc chọn đề cương. */
@@ -235,6 +235,13 @@ function Shell() {
     if (next === now) return;
     setPast((p) => [...p.slice(-49), now]);
     put(next);
+  };
+  /** Ghi việc đã xảy ra ngoài ứng dụng (thư đã gửi), nên “Hoàn tác” không xoá được. */
+  const note: Update = (recipe) => {
+    if (!c) return;
+    const now = latest.current.find((x) => x.id === c.id) ?? c;
+    setPast((p) => p.map((x) => produce(x, (d) => void recipe(d))));
+    put(produce(now, (d) => void recipe(d)));
   };
   const open = (id: string) => {
     setCurrentId(id);
@@ -428,7 +435,7 @@ function Shell() {
             {tab === "attendance" && <AttendanceView key={c.id} c={c} update={update} />}
             {tab === "grades" && <GradesView key={c.id} c={c} update={update} startByGroup={gradeGroups} />}
             {tab === "students" && <StudentsView key={c.id} c={c} update={update} />}
-            {tab === "groups" && <GroupsView key={c.id} c={c} update={update} onGrade={() => { setGradeGroups(true); setTab("grades"); }} />}
+            {tab === "groups" && <GroupsView key={c.id} c={c} update={update} note={note} onGrade={() => { setGradeGroups(true); setTab("grades"); }} />}
             {tab === "export" && <ExportView key={c.id} c={c} update={update} incoming={forms.filter((x) => x.id === c.id).map((x) => x.file)} onTaken={() => setForms(forms.filter((x) => x.id !== c.id))} onUpload={() => setDialog("upload")} />}
             {tab === "logbook" && <LogbookView key={c.id} c={c} update={update} classes={classes} edit={editClass} />}
             {tab === "settings" && <SettingsView key={c.id} c={c} update={update} classes={classes} edit={editClass} onDelete={remove} />}

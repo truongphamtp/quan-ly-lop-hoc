@@ -38,3 +38,9 @@ export function parseNum(s: string): number | null {
 
 /** Lấy tên chính của file: bỏ đuôi và phần " (1)" do tải lại nhiều lần. */
 export const baseName = (file: string) => file.replace(/\.[^.]+$/, "").replace(/\s*\(\d+\)$/, "");
+
+/** Lấy địa chỉ trong một ô, kể cả dạng “An <an@gmail.com>”. Không có @ thì trả về chuỗi rỗng. */
+export function findEmail(raw: string): string {
+  const m = raw.replace(/[\u200b-\u200d\ufeff]/g, "").match(/[^\s<>,;:"'()[\]]+@[^\s<>,;:"'()[\]]*/);
+  return m ? m[0].replace(/\.+$/, "").toLowerCase() : "";
+}

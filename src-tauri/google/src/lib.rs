@@ -1,7 +1,8 @@
 //! Đăng nhập Google và đọc, ghi file lớp trên Google Drive.
 //!
-//! Chỉ xin quyền `drive.file`: ứng dụng chỉ thấy các file do chính nó tạo hoặc được người dùng chọn trong trang chọn
-//! file của Google, không đọc được phần còn lại của Drive.
+//! Mặc định chỉ xin quyền `drive.file`: ứng dụng chỉ thấy các file do chính nó tạo hoặc được người dùng chọn trong trang chọn
+//! file của Google, không đọc được phần còn lại của Drive. Quyền gửi thư chỉ xin khi người dùng bắt đầu gửi.
+pub mod mail;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -47,6 +48,9 @@ impl Config {
 pub struct Session {
     pub email: String,
     pub refresh_token: String,
+    /// Đã được phép gửi thư.
+    #[serde(default)]
+    pub mail: bool,
     #[serde(skip)]
     access: Option<(String, u64)>,
 }
@@ -75,8 +79,11 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
+fn agent_for(limit: Duration) -> ureq::Agent {
+    ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout(limit).build()
+}
 fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout(Duration::from_secs(60)).build()
+    agent_for(Duration::from_secs(60))
 }
 
 fn random() -> Result<String, String> {
@@ -160,12 +167,13 @@ fn get<'a>(q: &'a [(String, String)], k: &str) -> Option<&'a str> {
 }
 
 /// Mở trình duyệt để đăng nhập. `pick` = mở trang chọn file của Google; danh sách trong đó là file được hiện sẵn.
-/// Trả về phiên đăng nhập và mã các file người dùng đã chọn.
-pub fn sign_in(c: &Config, hint: Option<&str>, pick: Option<&[String]>, open: impl Fn(&str) -> Result<(), String>, cancel: &AtomicBool) -> Result<(Session, Vec<String>), String> {
+/// `mail` = xin cả quyền gửi thư. Trả về phiên đăng nhập và mã các file người dùng đã chọn.
+pub fn sign_in(c: &Config, hint: Option<&str>, pick: Option<&[String]>, mail: bool, open: impl Fn(&str) -> Result<(), String>, cancel: &AtomicBool) -> Result<(Session, Vec<String>), String> {
     let l = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
     let redirect = format!("http://127.0.0.1:{}", l.local_addr().map_err(|e| e.to_string())?.port());
     let (verifier, state) = (random()?, random()?);
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+    let scope = if mail { format!("{SCOPE} {}", mail::SCOPE) } else { SCOPE.into() };
     let mut u = Url::parse(&c.auth).map_err(|e| e.to_string())?;
     {
         let mut q = u.query_pairs_mut();
@@ -173,7 +181,7 @@ pub fn sign_in(c: &Config, hint: Option<&str>, pick: Option<&[String]>, open: im
             ("client_id", c.client_id.as_str()),
             ("redirect_uri", &redirect),
             ("response_type", "code"),
-            ("scope", SCOPE),
+            ("scope", &scope),
             ("code_challenge", &challenge),
             ("code_challenge_method", "S256"),
             ("state", &state),
@@ -213,10 +221,12 @@ pub fn sign_in(c: &Config, hint: Option<&str>, pick: Option<&[String]>, open: im
         .map_err(explain_token)?
         .into_json()
         .map_err(|e| e.to_string())?;
-    if !text(&v["scope"]).split(' ').any(|s| s == SCOPE) {
+    let granted = text(&v["scope"]);
+    let may = |x: &str| granted.split(' ').any(|s| s == x);
+    if !may(SCOPE) {
         return Err("Bạn chưa cho phép ứng dụng lưu file trên Google Drive. Hãy đăng nhập lại và đánh dấu vào ô đó.".into());
     }
-    let mut s = Session { email: String::new(), refresh_token: text(&v["refresh_token"]), access: Some((text(&v["access_token"]), now() + v["expires_in"].as_u64().unwrap_or(0))) };
+    let mut s = Session { mail: may(mail::SCOPE), email: String::new(), refresh_token: text(&v["refresh_token"]), access: Some((text(&v["access_token"]), now() + v["expires_in"].as_u64().unwrap_or(0))) };
     if s.refresh_token.is_empty() {
         return Err("Google không cấp phiên đăng nhập lâu dài. Hãy thử lại.".into());
     }
@@ -266,31 +276,31 @@ fn file(v: &Value) -> DriveFile {
     }
 }
 
-impl Drive<'_> {
-    fn token(&mut self) -> Result<String, String> {
-        if let Some((t, until)) = &self.s.access {
-            if *until > now() + 60 {
-                return Ok(t.clone());
-            }
+fn token(c: &Config, s: &mut Session) -> Result<String, String> {
+    if let Some((t, until)) = &s.access {
+        if *until > now() + 60 {
+            return Ok(t.clone());
         }
-        let v: Value = agent()
-            .post(&self.c.token)
-            .send_form(&[
-                ("client_id", &self.c.client_id),
-                ("client_secret", &self.c.client_secret),
-                ("refresh_token", &self.s.refresh_token),
-                ("grant_type", "refresh_token"),
-            ])
-            .map_err(explain_token)?
-            .into_json()
-            .map_err(|e| e.to_string())?;
-        let t = text(&v["access_token"]);
-        self.s.access = Some((t.clone(), now() + v["expires_in"].as_u64().unwrap_or(0)));
-        Ok(t)
     }
+    let v: Value = agent()
+        .post(&c.token)
+        .send_form(&[
+            ("client_id", &c.client_id),
+            ("client_secret", &c.client_secret),
+            ("refresh_token", &s.refresh_token),
+            ("grant_type", "refresh_token"),
+        ])
+        .map_err(explain_token)?
+        .into_json()
+        .map_err(|e| e.to_string())?;
+    let t = text(&v["access_token"]);
+    s.access = Some((t.clone(), now() + v["expires_in"].as_u64().unwrap_or(0)));
+    Ok(t)
+}
 
+impl Drive<'_> {
     fn request(&mut self, method: &str, path: &str) -> Result<ureq::Request, String> {
-        let t = self.token()?;
+        let t = token(self.c, self.s)?;
         Ok(agent().request(method, &format!("{}{path}", self.c.api)).set("Authorization", &format!("Bearer {t}")))
     }
 

@@ -20,7 +20,8 @@
 10. **Sổ đầu bài**: điền vào đúng file mẫu của trường. Hết chỗ thì thêm trang tính giống hệt. Trường đổi mẫu thì tải mẫu mới lên. Bấm **Điền theo đề cương…** (hoặc chọn đề cương khi tạo lớp) để lấy cột điểm và nội dung từng buổi từ file Word của đề cương; điểm thi cuối kỳ do trường nhập nên không thêm sẵn. Lớp tạo sau của cùng môn, cùng loại hình tự lấy lại đề cương đó. **Đưa đề cương lên MyDTU** (Mac, Windows): đi tiếp ngay từ bước trên với cùng file Word, hoặc bấm riêng trong Quy định & cài đặt; xem trước, bấm lưu, ứng dụng nhập tỷ lệ điểm, nội dung đề cương, CLO, CONT, bài giảng theo lịch cho các lớp cùng môn rồi đối chiếu. Đề cương đã duyệt, đã hết hạn thì không sửa; không xoá dòng nào có sẵn; đề cương cũ được giữ lại trong thư mục dữ liệu của ứng dụng. Nội dung có hai cách ghi: chỉ ghi chương, hoặc ghi nội dung của chương (buổi nào dài quá ô thì ghi số chương).
 11. **Google Drive** (góc trái dưới): đăng nhập để lưu lớp lên Drive, dùng nhiều máy và mời người dạy chung trong **Quy định & cài đặt → Dạy chung**.
 12. **Phiếu kê khối lượng** (dưới tên mỗi học kỳ): kê các lớp của kỳ vào mẫu KL 05 và KL 06, mỗi lớp một dòng riêng, mỗi phiếu in vừa một trang A4. Tên môn và số tín chỉ tự lấy theo mã lớp (`src/core/subjects.json`); giờ quy định là 15 giờ một tín chỉ, Tranh tài giải pháp 396, 496 là 45 giờ; giờ thực tế bằng giờ quy định, sửa được trong bảng. Chọn **Loại hình** khi tạo lớp hoặc ở màn hình Điểm danh.
-13. **Nhóm**: chia nhóm một lần cho cả kỳ (ngẫu nhiên, dán từ Excel hoặc chọn tay). Chấm điểm nhóm ở **Bảng điểm → Theo nhóm**, lọc nhóm và cộng điểm cả nhóm ở **Điểm danh**. Trong **Theo sinh viên**, cột **% điểm nhóm** đặt mức hưởng của từng người: điểm cá nhân = % × điểm nhóm (0 đến 200%, không vượt điểm tối đa của cột). Danh sách điểm danh và bảng điểm hiện tên nhóm, chọn được **Xếp theo STT** hoặc **Xếp theo nhóm**.
+13. **Nhóm & Email → Nhóm**: chia nhóm một lần cho cả kỳ (ngẫu nhiên, dán từ Excel, kèm được cột email và vai trò nhóm trưởng, hoặc chọn tay). Chấm điểm nhóm ở **Bảng điểm → Theo nhóm**, lọc nhóm và cộng điểm cả nhóm ở **Điểm danh**. Trong **Theo sinh viên**, cột **% điểm nhóm** đặt mức hưởng của từng người: điểm cá nhân = % × điểm nhóm (0 đến 200%, không vượt điểm tối đa của cột). Danh sách điểm danh và bảng điểm hiện tên nhóm, chọn được **Xếp theo STT** hoặc **Xếp theo nhóm**.
+14. **Nhóm & Email → Email**: lưu email sinh viên cung cấp, soạn thư cho cả lớp, theo nhóm, chỉ nhóm trưởng hoặc từng người. Mỗi người nhận một thư riêng, gửi từ Gmail của chính giảng viên; phải xem trước rồi bấm **Gửi**. Quyền gửi thư chỉ được hỏi ở lần gửi đầu tiên. **Thư đã gửi** giữ nội dung, người nhận và ngày gửi.
 
 Dữ liệu nằm trong `~/Library/Application Support/vn.quanlylophoc.app`, mỗi lớp một file, có bản sao lưu theo ngày.
 
@@ -33,9 +34,9 @@ Bản cài chưa ký bằng tài khoản Apple Developer nên macOS sẽ chặn.
 Phần đăng nhập chỉ hiện khi bản cài có mã ứng dụng của Google.
 
 1. Vào [console.cloud.google.com](https://console.cloud.google.com), tạo dự án mới.
-2. **APIs & Services → Library**: bật **Google Drive API** và **Google Picker API**.
+2. **APIs & Services → Library**: bật **Google Drive API**, **Google Picker API** và **Gmail API**.
 3. **Google Auth Platform → Branding**: đặt tên ứng dụng, email liên hệ, trang chủ, chính sách riêng tư và tên miền (trang web nằm ở kho `quan-ly-lop-hoc-web`; thiếu thì nút Publish app bị mờ). **Audience**: chọn **External**, rồi bấm **Publish app** (để ở chế độ Testing thì cứ 7 ngày phải đăng nhập lại).
-4. **Data Access**: thêm quyền `.../auth/drive.file`.
+4. **Data Access**: thêm quyền `.../auth/drive.file` và `.../auth/gmail.send`. Quyền sau thuộc loại nhạy cảm: khi chưa được Google xác minh, người dùng thấy trang cảnh báo lúc cho phép, và tối đa 100 tài khoản cho phép được.
 5. **Clients → Create client**: loại **Desktop app**. Chép **Client ID** và **Client secret**.
 6. Trên GitHub, mở kho này, **Settings → Secrets and variables → Actions**, tạo hai secret `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET`, rồi chạy lại **Actions → Tạo bản cài macOS** và **Tạo bản cài Windows → Run workflow**.
 

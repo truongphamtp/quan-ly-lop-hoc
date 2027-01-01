@@ -8,7 +8,7 @@
  */
 import { cleanTargets, defaultRules, makeColumn } from "./classroom";
 import { sortSessions } from "./roster";
-import type { Bonus, ClassRoom, Column, ExportRecord, Group, Mark, Session, Student } from "./types";
+import type { Bonus, ClassRoom, Column, ExportRecord, Group, MailRecord, Mark, Session, Student } from "./types";
 
 export interface Entry {
   /** null = đã xoá. */
@@ -38,9 +38,9 @@ const LISTS = [["student", "students"], ["session", "sessions"], ["column", "col
 /** Mục chỉ phục vụ việc đồng bộ, không thuộc dữ liệu lớp. */
 const META = /^(conflict|device)\//;
 /** Các loại mục bản này hiểu. Loại khác do bản mới hơn ghi thì để nguyên, không coi là đã xoá. */
-const KNOWN = /^(info|rules|logbook|student|session|column|bonus|group|order|mark|grade|ggrade|share|export|subject)\//;
+const KNOWN = /^(info|rules|logbook|student|session|column|bonus|group|order|mark|grade|ggrade|share|export|subject|mail)\//;
 /** Mục mà hai bên khác nhau thì chọn tự động, không cần hỏi. */
-const QUIET = /^(conflict|device|order|export|info\/createdAt|subject\/syllabus|student\/[^/]+\/group)(\/|$)/;
+const QUIET = /^(conflict|device|order|export|mail|info\/createdAt|subject\/syllabus|student\/[^/]+\/group)(\/|$)/;
 
 export function flatten(c: ClassRoom): Map<string, unknown> {
   const m = new Map<string, unknown>();
@@ -60,6 +60,7 @@ export function flatten(c: ClassRoom): Map<string, unknown> {
   for (const [s, grades] of Object.entries(c.grades)) fields(["grade", s], grades);
   for (const [s, grades] of Object.entries(c.groupGrades ?? {})) fields(["ggrade", s], grades);
   for (const [s, shares] of Object.entries(c.shares ?? {})) fields(["share", s], shares);
+  for (const x of c.mails ?? []) put(["mail", x.id], x);
   for (const x of c.exports) put(["export", `${x.at}|${x.columnName}`], x);
   return m;
 }
@@ -113,6 +114,7 @@ export function unflatten(doc: Doc, local: { id: string; archived: boolean }): C
   if (flat.info?.kind) c.kind = info("kind");
   if (typeof flat.subject?.credits === "number") c.credits = flat.subject.credits;
   if (flat.subject?.syllabus) c.syllabus = flat.subject.syllabus as ClassRoom["syllabus"];
+  if (flat.mail) c.mails = (Object.values(flat.mail) as MailRecord[]).sort((a, b) => (a.at < b.at ? -1 : 1));
   if (flat.info?.teachers) c.teachers = flat.info.teachers as ClassRoom["teachers"];
   if (flat.logbook) c.logbook = { subject: "", subjectCode: "", classCode: "", ...flat.logbook };
   sortSessions(c);
@@ -222,7 +224,7 @@ const FIELDS: Record<string, string> = {
   taken: "đã điểm danh", campus: "địa điểm", room: "phòng", auto: "địa điểm tự điền", content: "nội dung bài giảng", note: "ghi chú", hours: "thứ tự giờ",
   date: "ngày", time: "giờ", name: "tên", weight: "tỷ trọng", max: "điểm tối đa", parts: "các bài", lock: "điểm đã chốt",
   last: "họ lót", first: "tên", dob: "ngày sinh", status: "trạng thái", withdrawn: "ngày huỷ lớp", joined: "ngày vào lớp", term: "học kỳ", kind: "loại hình", teachers: "số người dạy", code: "mã lớp",
-  points: "số điểm", reason: "lý do", subject: "tên môn học", subjectCode: "mã môn học", classCode: "lớp", group: "nhóm", topic: "đề tài", leader: "nhóm trưởng", byGroup: "chấm theo nhóm",
+  points: "số điểm", reason: "lý do", subject: "tên môn học", subjectCode: "mã môn học", classCode: "lớp", group: "nhóm", email: "email", topic: "đề tài", leader: "nhóm trưởng", byGroup: "chấm theo nhóm",
   base: "điểm chuyên cần ban đầu", absent: "mức trừ khi vắng", excused: "mức trừ khi có phép", freeAbsences: "số lần nghỉ được miễn",
   latePerAbsence: "số lần muộn bằng 1 vắng", lateRemainder: "lần muộn còn lẻ", warnAt: "mức cảnh báo", bonusTargets: "cột nhận điểm cộng", decimals: "làm tròn điểm",
 };

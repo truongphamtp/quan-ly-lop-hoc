@@ -13,11 +13,14 @@ export interface Cloud {
   /** Bản cài có phần Google hay không. */
   available: boolean;
   email: string | null;
+  /** Đã được phép gửi thư từ tài khoản này. */
+  mail: boolean;
   busy: boolean;
   error: string;
   at: Date | null;
   syncer: Syncer | null;
   signIn: () => Promise<void>;
+  allowMail: () => Promise<void>;
   signOut: () => Promise<void>;
   /** Đồng bộ ngay. */
   sync: () => Promise<void>;
@@ -37,6 +40,7 @@ interface Host {
 export function useCloudState(ready: boolean, host: Host, edited: unknown): Cloud {
   const [available, setAvailable] = useState(false);
   const [email, setEmail] = useState<string | null>(null);
+  const [mail, setMail] = useState(false);
   const [syncer, setSyncer] = useState<Syncer | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -70,6 +74,7 @@ export function useCloudState(ready: boolean, host: Host, edited: unknown): Clou
       const s = await api.google.status();
       setAvailable(s.available);
       setEmail(s.email);
+      setMail(s.mail);
     })().catch((e) => setError(api.message(e)));
   }, []);
 
@@ -117,15 +122,24 @@ export function useCloudState(ready: boolean, host: Host, edited: unknown): Clou
 
   return useMemo(
     () => ({
-      available, email, busy, error, at, syncer, sync,
+      available, email, mail, busy, error, at, syncer, sync,
       signIn: async () => {
-        setEmail(await api.google.signIn());
+        const s = await api.google.signIn();
+        setEmail(s.email);
+        setMail(s.mail);
+        setError("");
+      },
+      allowMail: async () => {
+        const s = await api.google.allowMail();
+        setEmail(s.email);
+        setMail(s.mail);
         setError("");
       },
       signOut: async () => {
         await running.current;
         await api.google.signOut();
         setEmail(null);
+        setMail(false);
         setError("");
         setAt(null);
       },
@@ -136,7 +150,7 @@ export function useCloudState(ready: boolean, host: Host, edited: unknown): Clou
         return out;
       },
     }),
-    [available, email, busy, error, at, syncer, sync],
+    [available, email, mail, busy, error, at, syncer, sync],
   );
 }
 

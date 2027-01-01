@@ -181,6 +181,17 @@ tr.first > td { border-top: 2px solid var(--accent); }
 button.back, button.small { display: none; }
 
 /* Màn hình chạm: nút và ô nhập to hơn, kể cả máy tính bảng dùng giao diện hai cột. */
+/* Email */
+.mailpane > .note { border-radius: 0; }
+.mails td { vertical-align: middle; } .mails input[type=email] { width: 100%; min-width: 210px; } .mails td small { display: block; margin-top: 2px; }
+.mails td:last-child { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .leader { color: var(--amber); }
+.line { display: flex; } .line > span { flex: none; width: 90px; padding-top: 5px; color: var(--dim); } .line > div { flex: 1; min-width: 0; }
+.line > div:not(.row) > button, .line > div:not(.row) > select, .line .tag, .attach > * { margin: 0 6px 6px 0; } .line .seg { margin-bottom: 6px; } .line input { width: 100%; } .line small { display: block; margin-top: 2px; }
+.compose > .line + .line { margin-top: 10px; }
+.letter p + p { margin-top: 6px; } .letter .text { margin: 10px 0; padding-top: 10px; border-top: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: break-word; word-break: break-word; -webkit-user-select: text; user-select: text; }
+.center { text-align: center; } progress { width: 100%; accent-color: var(--accent); }
+.sendlist { list-style: none; padding: 0; } .sendlist li { padding: 5px 8px; border-bottom: 1px solid var(--line); } .sendlist button.on { font-weight: 600; }
+.sentto { max-height: 190px; } button.mailrow { display: block; width: 100%; text-align: left; color: var(--text); font-weight: 400; white-space: normal; }
 @media (pointer: coarse) {
   body { font-size: 15px; }
   button, button.upload, .filebtn, input:not([type=checkbox]):not([type=file]) { padding: 9px 12px; } select { padding: 9px 28px 9px 12px; }
@@ -245,6 +256,7 @@ button.back, button.small { display: none; }
 
 /* Điện thoại, máy gập đang đóng. */
 @media (max-width: 599px) {
+  .mails th:nth-child(3), .mails td:nth-child(3), .mails th:last-child, .mails td:last-child { display: none; } .mails input[type=email] { min-width: 150px; } .mails th, .mails td { padding-left: 5px; padding-right: 5px; }
   .grid2, .grid3, .grid4, .gridteacher, .groupgrid { grid-template-columns: 1fr; }
 }
 /* Máy gập mở ra, máy tính bảng cầm dọc: hai cột bằng nhau, nếp gập nằm giữa hai cột. */

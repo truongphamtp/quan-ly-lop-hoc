@@ -154,10 +154,35 @@ const awake = async <T>(job: Promise<T>): Promise<T> => {
   }
 };
 
+interface Signed {
+  email: string;
+  mail: boolean;
+}
+export interface SendResult {
+  sent: boolean;
+  unsure: boolean;
+  stop: boolean;
+  error: string;
+}
+const base64 = (f: File) =>
+  new Promise<string>((done, fail) => {
+    const r = new FileReader();
+    r.onload = () => done(String(r.result).replace(/^[^,]*,?/, ""));
+    r.onerror = () => fail(new Error(`Không đọc được file ${f.name}. Hãy đính kèm lại.`));
+    r.readAsDataURL(f);
+  });
+export const mail = {
+  /** File đính kèm dùng chung cho các thư gửi sau đó. */
+  files: async (files: File[]): Promise<void> => invoke("mail_files", { files: await Promise.all(files.map(async (f) => ({ name: f.name, mime: f.type, data: await base64(f) }))) }),
+  send: (m: { name: string; email: string; subject: string; body: string }): Promise<SendResult> => invoke("mail_send", { mail: m }),
+};
+
 /** Google Drive. Khi chạy thử trong trình duyệt thì không có phần này. */
 export const google = {
-  status: async (): Promise<{ available: boolean; email: string | null }> => (useDev ? { available: false, email: null } : invoke("google_status")),
-  signIn: () => awake(invoke<string>("google_sign_in")),
+  status: async (): Promise<{ available: boolean; email: string | null; mail: boolean }> => (useDev ? { available: false, email: null, mail: false } : invoke("google_status")),
+  signIn: () => awake(invoke<Signed>("google_sign_in")),
+  /** Xin thêm quyền gửi thư; chưa đăng nhập thì đăng nhập luôn. */
+  allowMail: () => awake(invoke<Signed>("google_allow_mail")),
   pick: (ids: string[]) => awake(invoke<string[]>("google_pick", { ids })),
   cancel: () => invoke<void>("google_cancel"),
   signOut: () => invoke<void>("google_sign_out"),

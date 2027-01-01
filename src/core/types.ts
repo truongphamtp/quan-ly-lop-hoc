@@ -12,6 +12,30 @@ export interface Student {
   withdrawn?: string;
   /** Mã nhóm. */
   group?: string;
+  /** Email do sinh viên cung cấp. */
+  email?: string;
+}
+
+/** Một đợt thư đã gửi cho nhiều người, mỗi người một thư riêng. */
+export interface MailRecord {
+  id: string;
+  /** Lúc bấm gửi (ISO). */
+  at: string;
+  /** Địa chỉ người gửi. */
+  from: string;
+  /** Tiêu đề và nội dung gốc, còn các chỗ tự điền như {Tên}. */
+  subject: string;
+  body: string;
+  files: string[];
+  to: {
+    id: string;
+    email: string;
+    /** unsure: mất mạng giữa chừng nên không rõ thư đã đi hay chưa. */
+    state: "wait" | "sent" | "failed" | "unsure";
+    error?: string;
+    /** Nội dung đã điền cho người này. */
+    values: Record<string, string>;
+  }[];
 }
 
 export interface Group {
@@ -125,6 +149,8 @@ export interface ClassRoom {
   credits?: number;
   /** Đề cương đã dùng, để lớp khác cùng môn lấy lại mà không phải tải file. */
   syllabus?: import("./syllabus").Syllabus;
+  /** Thư đã gửi từ ứng dụng. */
+  mails?: MailRecord[];
   /** Lớp có mấy người dạy. Không có thì suy từ những người đã được chia sẻ lớp. */
   teachers?: 1 | 2;
   /** Thông tin đầu trang sổ đầu bài đã sửa tay. */

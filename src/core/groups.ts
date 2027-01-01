@@ -1,7 +1,7 @@
 /** Nhóm sinh viên: một cách chia cho cả kỳ. Mỗi sinh viên thuộc nhiều nhất một nhóm. */
 import { gradeOf } from "./score";
 import type { Cell, ClassRoom, Column, Group, Sheet, Student } from "./types";
-import { newId, plain } from "./util";
+import { findEmail, newId, plain } from "./util";
 
 export interface Input {
   id: string;
@@ -125,14 +125,16 @@ export function setGrade(c: ClassRoom, x: Input, sid: string, v: number | null) 
 }
 
 export interface Pasted {
-  rows: { id: string; group: string; topic: string }[];
+  /** `group` rỗng: dòng chỉ có email hoặc vai trò, giữ nguyên nhóm đang có. */
+  rows: { id: string; group: string; topic: string; email?: string; leader?: boolean }[];
   /** Dòng không khớp sinh viên nào, hoặc không có tên nhóm. */
   skipped: string[];
 }
 
-/** Đọc danh sách dán từ Excel: mỗi dòng có mã sinh viên (hoặc họ tên) rồi tới nhóm, và có thể thêm đề tài. */
-export function parsePasted(c: ClassRoom, raw: string): Pasted {
-  const out: Pasted = { rows: [], skipped: [] };
+const LEADER = /^(nhom truong|truong nhom|leader)$/;
+/** Tìm sinh viên ở từng dòng dán từ Excel, theo mã hoặc họ tên. Email và vai trò nhóm trưởng được tách ra, ở cột nào cũng được. */
+export function matchRows(c: ClassRoom, raw: string) {
+  const skipped: string[] = [];
   const active = c.students.filter((s) => s.status === "active");
   const byId = new Map(active.map((s) => [s.id, s]));
   const byName = new Map<string, typeof active>();
@@ -140,39 +142,63 @@ export function parsePasted(c: ClassRoom, raw: string): Pasted {
     const k = plain(`${s.last} ${s.first}`);
     byName.set(k, [...(byName.get(k) ?? []), s]);
   }
-  const found: { s: Student; before: string; after: string[] }[] = [];
+  const found: { s: Student; before: string; after: string[]; email: string; leader: boolean }[] = [];
   raw.replace(/\r/g, "").split("\n").forEach((line, n) => {
     if (!line.trim()) return;
-    const cells = line.split("\t").map((x) => x.trim());
+    // Dán từ nơi khác Excel thì các cột có thể cách nhau bằng dấu phẩy, chấm phẩy hoặc khoảng trắng trước email.
+    const all = line.split(line.includes("\t") ? "\t" : /[,;]|\s+(?=\S+@)/).map((x) => x.trim());
+    const email = all.map(findEmail).find(Boolean) ?? "";
+    const cells = all.filter((x) => !findEmail(x));
     let at = cells.findIndex((x) => byId.has(x));
     let s = byId.get(cells[at]);
     if (!s) {
       at = cells.findIndex((x) => byName.get(plain(x))?.length === 1);
       s = byName.get(plain(cells[at] ?? ""))?.[0];
     }
-    if (!s) return void (n > 0 && out.skipped.push(cells.filter(Boolean).join(" ")));
+    if (!s) {
+      // Họ lót và tên nằm ở hai cột liền nhau.
+      at = cells.findIndex((x, i) => i > 0 && byName.get(plain(`${cells[i - 1]} ${x}`))?.length === 1);
+      s = at > 0 ? byName.get(plain(`${cells[at - 1]} ${cells[at]}`))?.[0] : undefined;
+      if (s) cells.splice(--at, 1);
+    }
+    if (!s) return void ((n > 0 || email) && skipped.push(all.filter(Boolean).join(" ")));
     const own = new Set([s.last, s.first, `${s.last} ${s.first}`, s.dob, s.id].map(plain));
     const after = cells.slice(at + 1).filter((x) => x && !own.has(plain(x)));
-    found.push({ s, before: at > 0 ? cells[0] : "", after });
+    found.push({ s, before: at > 0 ? cells[0] : "", after: after.filter((x) => !LEADER.test(plain(x))), email, leader: after.some((x) => LEADER.test(plain(x))) });
   });
+  return { found, skipped };
+}
+
+/** Đọc danh sách dán từ Excel: mỗi dòng có mã sinh viên (hoặc họ tên) rồi tới nhóm, và có thể thêm đề tài, email, vai trò. */
+export function parsePasted(c: ClassRoom, raw: string): Pasted {
+  const { found, skipped } = matchRows(c, raw);
+  const out: Pasted = { rows: [], skipped };
   // Cột nhóm chỉ nằm trước mã sinh viên khi không dòng nào có gì ở sau; nếu không, cột đầu là số thứ tự.
-  const leading = !found.some((x) => x.after.length);
+  const numbers = found.map((x) => x.before);
+  const counting = found.length > 1 && numbers.every((x) => /^\d+$/.test(x)) && new Set(numbers).size === found.length;
+  const leading = !counting && !found.some((x) => x.after.length);
   let above = "";
-  for (const { s, before, after } of found) {
+  for (const { s, before, after, email, leader } of found) {
     // Ô trống là ô gộp của Excel, thuộc nhóm ở dòng trên.
     if (leading) above = before || above;
-    const name = leading ? above : after[0];
-    if (!name) out.skipped.push(`${s.last} ${s.first} (không có nhóm)`);
-    else out.rows.push({ id: s.id, group: /^\d+$/.test(name) ? `Nhóm ${Number(name)}` : name, topic: after[1] ?? "" });
+    const name = (leading ? above : after[0]) ?? "";
+    if (!name && !email) out.skipped.push(`${s.last} ${s.first} (không có nhóm)`);
+    else out.rows.push({ id: s.id, group: /^\d+$/.test(name) ? `Nhóm ${Number(name)}` : name, topic: after[1] ?? "", ...(email && { email }), ...(leader && name && { leader }) });
   }
   return out;
 }
 
 export function applyPasted(c: ClassRoom, p: Pasted) {
   for (const r of p.rows) {
+    if (r.email) {
+      const s = c.students.find((x) => x.id === r.id);
+      if (s) s.email = r.email;
+    }
+    if (!r.group) continue;
     const g = groupsOf(c).find((x) => plain(x.name) === plain(r.group)) ?? addGroup(c, r.group);
     if (r.topic) g.topic = r.topic;
     moveTo(c, [r.id], g.id);
+    if (r.leader) g.leader = r.id;
   }
 }
 

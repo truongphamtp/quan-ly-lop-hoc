@@ -318,6 +318,7 @@ pub fn run() {
             load_classes, save_class, delete_class, list_backups, read_sheet, sheet_bytes, word_html, keep_syllabus, save_sheets, save_text, reveal, take_opened,
             load_template, set_template, load_profile, save_profile, save_form, read_workbook, read_word,
             cloud::google_status, cloud::google_sign_in, cloud::google_pick, cloud::google_cancel, cloud::google_sign_out,
+            cloud::google_allow_mail, cloud::mail_files, cloud::mail_send,
             cloud::drive_list, cloud::drive_info, cloud::drive_read, cloud::drive_create, cloud::drive_write,
             cloud::drive_people, cloud::drive_share, cloud::drive_unshare, cloud::load_links, cloud::save_link,
             mydtu::mydtu_open, mydtu::mydtu_run, mydtu::mydtu_close, mydtu::mydtu_back, mydtu::mydtu_files

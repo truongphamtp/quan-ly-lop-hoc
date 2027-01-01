@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import { createClass, defaultRules, fromQll, makeColumn, toQll } from "../src/core/classroom";
+import { addGroup, applyPasted, groupsOf, membersOf, moveTo, parsePasted } from "../src/core/groups";
+import { absentLast, atLimit, compose, draftProblem, issues, lastMail, leadersOf, parseEmails, putMail, setEmail, suggest, takeOver, templates, validEmail } from "../src/core/mail";
+import { applyRoster, makeSession } from "../src/core/roster";
+import { conflicts, decodeDoc, emptyDoc, encodeDoc, merge, record, unflatten } from "../src/core/sync";
+import type { ClassRoom, MailRecord } from "../src/core/types";
+
+const NAMES = ["An", "Bình", "Chi", "Dũng", "Em"];
+const sample = (): ClassRoom =>
+  createClass({
+    name: "Xuất nhập khẩu", code: "IB404F", term: "", columns: [makeColumn("Giữa kỳ", 20)], rules: { ...defaultRules(), warnAt: 2 },
+    roster: { code: "", problems: [], sessions: [], students: NAMES.map((first, i) => ({ id: `30${i}`, last: "Lê Văn", first, dob: "" })) },
+  });
+const mail = (id: string, at: string, to: MailRecord["to"]): MailRecord => ({ id, at, from: "gv@gmail.com", subject: "Chào {Tên}", body: "x", files: [], to });
+const to = (id: string, state: MailRecord["to"][0]["state"]) => ({ id, email: `${id}@gmail.com`, state, values: { "Tên": id } });
+
+describe("email sinh viên", () => {
+  it("nhận ra email thiếu, sai dạng, gõ nhầm, trùng", () => {
+    const c = sample();
+    ["an@gmial.com", "b@gmail", "chung@gmail.com", "chung@gmail.com", ""].forEach((e, i) => setEmail(c, `30${i}`, e));
+    expect([...issues(c).values()].map((x) => x.kind)).toEqual(["typo", "bad", "twice", "twice", "missing"]);
+    expect(issues(c).get("300")!.fix).toBe("an@gmail.com");
+    for (const ok of ["a@gmail.com", "a@mail.com", "a@dtu.edu.vn", "a@due.edu.vn", "a@fpt.com"]) expect(suggest(ok)).toBeNull();
+    for (const bad of ["a@b", "a b@x.vn", "a@x.vn,b@x.vn", "á@x.vn", "a..b@x.vn", ".a@x.vn", "a@x.vn\nBcc: b@x.vn"]) expect(validEmail(bad)).toBe(false);
+  });
+
+  it("dán email: thứ tự cột tuỳ ý, họ lót và tên tách cột, điền nhiều lần lấy dòng cuối", () => {
+    const c = sample();
+    setEmail(c, "300", "cu@gmail.com");
+    const p = parseEmails(c, "Dấu thời gian\tEmail\tMã SV\n1/1\tAN@gmail.com \t300\n1/2\tLê <chi@gmail.com>\t302\n1/3\tchi2@gmail.com\t302\n5\tLê Văn\tDũng\td@gmail.com\n9\tla@gmail.com\t999\nLê Văn Em\t");
+    expect(p.rows).toEqual([{ id: "300", email: "an@gmail.com" }, { id: "302", email: "chi2@gmail.com" }, { id: "303", email: "d@gmail.com" }]);
+    expect(p.replaced).toBe(1);
+    expect(p.skipped).toEqual(["9 la@gmail.com 999", "Lê Văn Em (không có email)"]);
+    expect(parseEmails(c, "300 a@x.vn\n301, b@x.vn\n302;c@x.vn").rows.map((r) => r.email)).toEqual(["a@x.vn", "b@x.vn", "c@x.vn"]);
+  });
+
+  it("dán danh sách nhóm có cột email và nhóm trưởng", () => {
+    const c = sample();
+    applyPasted(c, parsePasted(c, "STT\tMã\tHọ tên\tNhóm\tĐề tài\tEmail\tVai trò\n1\t300\tLê Văn An\t1\tL/C\tan@gmail.com\tNhóm trưởng\n2\t301\tLê Văn Bình\t1\t\tbinh@gmail.com\t\n3\t302\tLê Văn Chi\tb@gmail.com\t2"));
+    expect(c.students.map((s) => s.email)).toEqual(["an@gmail.com", "binh@gmail.com", "b@gmail.com", undefined, undefined]);
+    expect(groupsOf(c).map((g) => [g.name, g.topic, g.leader, membersOf(c, g.id).length])).toEqual([["Nhóm 1", "L/C", "300", 2], ["Nhóm 2", undefined, undefined, 1]]);
+    // Chỉ có email: không đụng tới nhóm, không coi số thứ tự là tên nhóm.
+    applyPasted(c, parsePasted(c, "1\t300\tLê Văn An\tmoi@gmail.com\n2\t303\tLê Văn Dũng\td@gmail.com"));
+    expect(groupsOf(c).length).toBe(2);
+    expect([c.students[0].email, c.students[0].group, c.students[3].email, c.students[3].group]).toEqual(["moi@gmail.com", groupsOf(c)[0].id, "d@gmail.com", undefined]);
+    // Nhóm ở cột đầu, email ở cột cuối.
+    const q = parsePasted(c, "Nhóm A\t303\td@gmail.com\n\t304\te@gmail.com");
+    expect(q.rows.map((r) => r.group)).toEqual(["Nhóm A", "Nhóm A"]);
+  });
+});
+
+describe("người nhận và nội dung", () => {
+  it("chỉ gửi nhóm trưởng; nhóm thiếu nhóm trưởng được nêu tên", () => {
+    const c = sample();
+    const [a, b, d] = [addGroup(c), addGroup(c), addGroup(c)];
+    moveTo(c, ["300", "301"], a.id);
+    moveTo(c, ["302"], b.id);
+    moveTo(c, ["303", "304"], d.id);
+    groupsOf(c)[0].leader = "301";
+    groupsOf(c)[2].leader = "303";
+    c.students[3].status = "withdrawn";
+    const r = leadersOf(c, [a.id, b.id, d.id]);
+    expect(r.leaders.map((s) => s.id)).toEqual(["301"]);
+    expect(r.without.map((g) => g.name)).toEqual(["Nhóm 2", "Nhóm 3"]);
+    expect(leadersOf(c, [b.id]).leaders).toEqual([]);
+  });
+
+  it("điền riêng từng người và chặn chỗ chưa điền", () => {
+    const c = sample();
+    c.sessions = ["2027-01-04", "2027-01-11", "2027-01-18"].map((d, i) => ({ ...makeSession(d), id: `b${i}`, taken: i < 2 }));
+    c.marks = { b0: { "300": "absent" }, b1: { "300": "excused", "301": "absent", "302": "late" } };
+    c.grades[c.columns[0].id] = { "300": 7.5 };
+    setEmail(c, "300", "an@gmail.com");
+    setEmail(c, "301", "sai");
+    const d = { subject: "[{Lớp}] {Tên}", body: "{Số buổi vắng} buổi: {Ngày vắng}. {Điểm Giữa kỳ}. {Nhóm}" };
+    const all = compose(c, c.students, d);
+    expect(all.length).toBe(1);
+    expect(all[0]).toMatchObject({ subject: "[IB404F] An", body: "2 buổi: 04/01, 11/01 (có phép). 7,5. ", blank: ["Nhóm"] });
+    expect(draftProblem(c, d)).toBeNull();
+    expect(draftProblem(c, { subject: "a", body: "{Tn}" })).toContain("{Tn}");
+    for (const t of templates(c, "")) expect(!!draftProblem(c, t), t.name).toBe(t.name !== "Cảnh báo vắng");
+    expect(absentLast(c).ids).toEqual(["300", "301"]);
+    expect(atLimit(c)).toEqual([]);
+    c.marks.b1["300"] = "absent";
+    expect(atLimit(c)).toEqual(["300"]);
+  });
+});
+
+describe("thư đã gửi", () => {
+  it("gửi tiếp không làm một người nằm ở hai đợt", () => {
+    const c = sample();
+    putMail(c, mail("m1", "2027-01-01", [to("300", "sent"), to("301", "failed"), to("302", "wait")]));
+    takeOver(c, "m1", ["300", "301", "302"]);
+    putMail(c, mail("m2", "2027-01-02", [to("301", "sent"), to("302", "unsure")]));
+    expect(c.mails!.map((m) => m.to.map((t) => t.id))).toEqual([["300"], ["301", "302"]]);
+    expect([lastMail(c, "300")?.id, lastMail(c, "301")?.id, lastMail(c, "302")]).toEqual(["m1", "m2", null]);
+  });
+
+  it("email và thư còn nguyên khi cập nhật danh sách, sao lưu và đồng bộ", () => {
+    const c = sample();
+    setEmail(c, "300", "an@gmail.com");
+    putMail(c, mail("m1", "2027-01-01", [to("300", "sent")]));
+    applyRoster(c, { code: "", problems: [], sessions: [], students: [{ id: "300", last: "Lê", first: "An", dob: "" }] }, { removeMissing: true, removeSessions: false, joined: "" });
+    expect([c.students[0].last, c.students[0].email]).toEqual(["Lê", "an@gmail.com"]);
+    expect(fromQll(toQll([c]))![0].mails).toEqual(c.mails);
+    const a = record(emptyDoc(), c, "a", 1);
+    const other = unflatten(decodeDoc(encodeDoc("x", a)).doc, { id: "x", archived: false });
+    expect([other.students.find((s) => s.id === "300")!.email, other.mails]).toEqual(["an@gmail.com", c.mails]);
+    putMail(other, mail("m2", "2027-01-03", [to("301", "sent")]));
+    putMail(c, mail("m3", "2027-01-02", [to("302", "sent")]));
+    const both = merge(record(a, c, "a", 2), record(a, other, "b", 3), "a", 4);
+    expect(conflicts(both)).toEqual([]);
+    expect(unflatten(both, { id: "x", archived: false }).mails!.map((m) => m.id)).toEqual(["m1", "m3", "m2"]);
+  });
+});
