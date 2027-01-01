@@ -461,7 +461,7 @@ function ComposeDialog({ c, note, to, without, scope, onScope, again, onClose }:
       >
         <div className="stack">
           {permission}
-          {gaps.length > 0 && <div className="note">Có chỗ để trống vì thiếu dữ liệu: {names(gaps.map((x) => ({ name: `${mail.fullName(x.student)} (${x.blank.join(", ").toLowerCase()})` })), 5)}.</div>}
+          {gaps.length > 0 && <div className="note">Còn thiếu dữ liệu của {gaps.length} người: {names(gaps.map((x) => ({ name: `${mail.fullName(x.student)} (${x.blank.join(", ").toLowerCase()})` })), 5)}.</div>}
           <div className="row">
             <button aria-label="Thư trước" disabled={!i} onClick={() => setAt(i - 1)}>‹</button>
             <span className="grow center">Thư <b>{i + 1}</b> trong {ready.length}</span>

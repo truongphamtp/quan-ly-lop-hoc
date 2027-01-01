@@ -1,6 +1,6 @@
 /** Email sinh viên và thư gửi từ ứng dụng. Việc gửi nằm ở src-tauri/google/src/mail.rs. */
 import { groupsOf, matchRows, membersOf } from "./groups";
-import { attendance, scoreStudent } from "./score";
+import { attendance, gradeOf, scoreStudent } from "./score";
 import type { ClassRoom, Group, MailRecord, Student } from "./types";
 import { findEmail, fmt, isoToVn } from "./util";
 
@@ -106,8 +106,34 @@ export const atLimit = (c: ClassRoom) =>
   c.rules.warnAt > 0 ? c.students.filter((s) => s.status === "active" && attendance(c, s).actual >= c.rules.warnAt - 1e-9).map((s) => s.id) : [];
 
 /** Các chỗ tự điền theo từng người, viết trong thư là {Tên}. */
-export const FIELDS = ["Tên", "Họ tên", "Mã sinh viên", "Lớp", "Nhóm", "Đề tài", "Số buổi vắng", "Ngày vắng"];
+export const FIELDS = ["Tên", "Họ tên", "Mã sinh viên", "Lớp", "Nhóm", "Đề tài", "Số buổi vắng", "Ngày vắng", "Chuyên cần", "Bảng điểm"];
 export const scoreFields = (c: ClassRoom) => c.columns.map((x) => `Điểm ${x.name}`);
+
+const dates = (list: { date: string }[]) => list.map((x) => isoToVn(x.date).slice(0, 5)).join(", ");
+/** Tình hình đi học của một người, mỗi ý một dòng. */
+function attendanceReport(c: ClassRoom, s: Student): string {
+  const seen = c.sessions.filter((x) => x.taken && !(s.joined && x.date < s.joined));
+  const of = (mark: string) => c.sessions.filter((x) => !(s.joined && x.date < s.joined) && c.marks[x.id]?.[s.id] === mark);
+  const line = (label: string, list: typeof seen) => (list.length ? [`- ${label}: ${list.length} buổi (${dates(list)})`] : []);
+  const away = [...line("Vắng không phép", of("absent")), ...line("Vắng có phép", of("excused")), ...line("Đi muộn", of("late"))];
+  const free = attendance(c, s).waived.length;
+  return [`- Số buổi đã điểm danh: ${seen.length}`, ...(away.length ? away : ["- Đi học đầy đủ, đúng giờ"]), ...(free ? [`- Được miễn trừ điểm: ${free} buổi`] : [])].join("\n");
+}
+/** Mọi cột điểm của một người, kèm điểm từng bài, điểm cộng và tổng. */
+function scoreReport(c: ClassRoom, s: Student): string {
+  const r = scoreStudent(c, s);
+  const none = "chưa có điểm";
+  const lines = c.columns.flatMap((x) => {
+    const cell = r.cells[x.id];
+    const plus = cell.final !== null && cell.gain > 1e-9 ? `, đã gồm ${fmt(cell.gain)} điểm cộng` : "";
+    const head = `- ${x.name} (${fmt(x.weight)}%): ${cell.final === null ? none : `${fmt(cell.final)}/${fmt(x.max)}${plus}`}`;
+    return [head, ...(x.kind === "average" ? x.parts.map((p) => `   + ${p.name}: ${fmt(gradeOf(c, p, s)) || none}`) : [])];
+  });
+  const weight = c.columns.reduce((t, x) => (r.cells[x.id].final === null ? t : t + x.weight), 0);
+  // Chưa đủ 100% thì nói rõ tổng này mới tính tới đâu, để sinh viên không hiểu là điểm cuối cùng.
+  if (weight > 0) lines.push(r.complete && Math.abs(weight - 100) < 0.01 ? `Tổng điểm: ${fmt(r.total)}/10` : `Tổng tạm tính: ${fmt(r.total)} trên tối đa ${fmt(weight / 10)} (mới gồm các cột chiếm ${fmt(weight)}%)`);
+  return lines.join("\n");
+}
 
 export function valuesOf(c: ClassRoom, s: Student): Record<string, string> {
   const g = groupsOf(c).find((x) => x.id === s.group);
@@ -122,6 +148,8 @@ export function valuesOf(c: ClassRoom, s: Student): Record<string, string> {
     "Đề tài": g?.topic ?? "",
     "Số buổi vắng": String(missed.length),
     "Ngày vắng": missed.map((x) => isoToVn(x.date).slice(0, 5) + (c.marks[x.id][s.id] === "excused" ? " (có phép)" : "")).join(", "),
+    "Chuyên cần": attendanceReport(c, s),
+    "Bảng điểm": scoreReport(c, s),
     ...Object.fromEntries(c.columns.map((x) => [`Điểm ${x.name}`, fmt(score.cells[x.id].final)])),
   };
 }
@@ -149,7 +177,10 @@ export function compose(c: ClassRoom, people: Student[], d: Draft): Ready[] {
   return people.filter(reachable).map((student) => {
     const all = valuesOf(c, student);
     const values = Object.fromEntries(used.filter((k) => k in all).map((k) => [k, all[k]]));
-    return { student, email: student.email!, subject: fill(d.subject, values).trim(), body: fill(d.body, values), values, blank: Object.keys(values).filter((k) => !values[k]) };
+    const blank = Object.keys(values).filter((k) => !values[k]);
+    // Bảng điểm vẫn gửi được khi thiếu cột, nhưng người gửi cần biết trước.
+    if (values["Bảng điểm"] !== undefined) blank.push(...c.columns.map((x) => `Điểm ${x.name}`).filter((k) => !all[k] && !blank.includes(k)));
+    return { student, email: student.email!, subject: fill(d.subject, values).trim(), body: fill(d.body, values), values, blank };
   });
 }
 /** Lý do chưa gửi được nội dung này, hoặc null. */
@@ -173,10 +204,9 @@ export function templates(c: ClassRoom, lecturer: string): MailTemplate[] {
   const sign = `\n\n${lecturer.trim() || `Giảng viên môn ${c.name}`}`;
   return [
     { name: "Thông báo chung", subject: "[{Lớp}] Thông báo: [điền nội dung]", body: `Chào {Tên},\n\n[điền nội dung thông báo]${sign}` },
-    { name: "Nghỉ học", subject: "[{Lớp}] Nghỉ học ngày [điền ngày]", body: `Chào {Tên},\n\nLớp {Lớp} nghỉ buổi học ngày [điền ngày]. Lịch học bù: [điền lịch bù].${sign}` },
-    { name: "Đổi phòng học", subject: "[{Lớp}] Đổi phòng học ngày [điền ngày]", body: `Chào {Tên},\n\nBuổi học ngày [điền ngày] của lớp {Lớp} chuyển sang phòng [điền phòng, cơ sở]. Giờ học không đổi.${sign}` },
     { name: "Nhắc nộp bài", subject: "[{Lớp}] Nhắc nộp [điền tên bài]", body: `Chào {Tên},\n\nEm nhớ nộp [điền tên bài] trước [điền hạn nộp].\nCó vướng mắc gì, em trả lời thẳng thư này nhé.${sign}` },
     { name: "Nhắc nhóm trưởng nộp bài", leaders: true, subject: "[{Lớp}] {Nhóm}: nhắc nộp [điền tên bài]", body: `Chào {Tên},\n\nEm nhắc các bạn trong {Nhóm} nộp [điền tên bài] trước [điền hạn nộp].\nCó vướng mắc gì, em trả lời thẳng thư này nhé.${sign}` },
+    { name: "Tổng kết cuối môn", subject: `[{Lớp}] Kết quả học tập môn ${c.name.replace(/[{}]/g, "")}`, body: `Chào {Họ tên} ({Mã sinh viên}),\n\nMôn học đã kết thúc. Dưới đây là kết quả của em trong lớp {Lớp}.\n\nCHUYÊN CẦN\n{Chuyên cần}\n\nĐIỂM\n{Bảng điểm}\n\nEm kiểm tra lại giúp. Nếu thấy chỗ nào chưa đúng, em trả lời thẳng thư này trước [điền hạn phản hồi].${sign}` },
     { name: "Cảnh báo vắng", subject: "[{Lớp}] Nhắc về số buổi vắng", body: `Chào {Tên},\n\nTính đến nay em đã vắng {Số buổi vắng} buổi của lớp {Lớp} ({Ngày vắng}). Em sắp xếp đi học đầy đủ các buổi còn lại nhé.\nNếu có lý do hoặc thấy số liệu chưa đúng, em trả lời thẳng thư này.${sign}` },
   ];
 }

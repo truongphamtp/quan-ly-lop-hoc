@@ -102,10 +102,34 @@ describe("người nhận và nội dung", () => {
     expect(draftProblem(c, d)).toBeNull();
     expect(draftProblem(c, { subject: "a", body: "{Tn}" })).toContain("{Tn}");
     for (const t of templates(c, "")) expect(!!draftProblem(c, t), t.name).toBe(t.name !== "Cảnh báo vắng");
+    expect(templates(c, "").map((t) => t.name)).toEqual(["Thông báo chung", "Nhắc nộp bài", "Nhắc nhóm trưởng nộp bài", "Tổng kết cuối môn", "Cảnh báo vắng"]);
     expect(absentLast(c).ids).toEqual(["300", "301"]);
     expect(atLimit(c)).toEqual([]);
     c.marks.b1["300"] = "absent";
     expect(atLimit(c)).toEqual(["300"]);
+  });
+});
+
+describe("tổng kết cuối môn", () => {
+  it("chuyên cần, từng cột, từng bài, điểm cộng và tổng của riêng mỗi người", () => {
+    const c = sample();
+    const [cc, bt, gk] = [makeColumn("Chuyên cần", 10, "attendance"), { ...makeColumn("Bài tập", 40, "average"), parts: [{ id: "p1", name: "Bài 1", weight: 1 }, { id: "p2", name: "Bài 2", weight: 1 }] }, makeColumn("Giữa kỳ", 50)];
+    c.columns = [cc, bt, gk];
+    Object.assign(c.rules, { base: 10, absent: 1, excused: 0, freeAbsences: 1, latePerAbsence: 0, decimals: 1, bonusTargets: [{ columnId: gk.id, rate: 1 }] });
+    c.sessions = ["2027-01-04", "2027-01-11", "2027-01-18", "2027-01-25"].map((d, i) => ({ ...makeSession(d), id: `b${i}`, taken: i < 3 }));
+    c.marks = { b0: { "300": "absent" }, b1: { "300": "absent" }, b2: { "300": "late" } };
+    c.grades = { p1: { "300": 7 }, p2: { "300": 8, "301": 6 }, [gk.id]: { "300": 8 } };
+    c.bonuses = [{ id: "x", studentId: "300", sessionId: null, points: 0.5, reason: "" }];
+    setEmail(c, "300", "a@gmail.com");
+    setEmail(c, "301", "b@gmail.com");
+    const t = templates(c, "GV").find((x) => x.name === "Tổng kết cuối môn")!;
+    const [a, b] = compose(c, c.students, { subject: t.subject, body: t.body });
+    expect(a.subject).toBe("[IB404F] Kết quả học tập môn Xuất nhập khẩu");
+    expect(a.body).toContain("CHUYÊN CẦN\n- Số buổi đã điểm danh: 3\n- Vắng không phép: 2 buổi (04/01, 11/01)\n- Đi muộn: 1 buổi (18/01)\n- Được miễn trừ điểm: 1 buổi\n\nĐIỂM\n- Chuyên cần (10%): 9/10\n- Bài tập (40%): 7,5/10\n   + Bài 1: 7\n   + Bài 2: 8\n- Giữa kỳ (50%): 8,5/10, đã gồm 0,5 điểm cộng\nTổng điểm: 8,15/10\n\nEm");
+    expect(a.blank).toEqual([]);
+    expect(b.body).toContain("- Đi học đầy đủ, đúng giờ\n");
+    expect(b.body).toContain("   + Bài 1: chưa có điểm\n   + Bài 2: 6\n- Giữa kỳ (50%): chưa có điểm\nTổng tạm tính: 3,4 trên tối đa 5 (mới gồm các cột chiếm 50%)");
+    expect(b.blank).toEqual(["Điểm Giữa kỳ"]);
   });
 });
 
