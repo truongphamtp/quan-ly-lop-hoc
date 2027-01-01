@@ -151,10 +151,10 @@ export class PlaceBook {
     return this.list.flatMap((f) => slots(f).map((d) => d.date)).filter((d) => !this.read(d)).sort();
   }
   places(f: Fetched): Places {
-    return new Map(f.roster.sessions.flatMap((s) => {
+    return new Map(f.roster.sessions.flatMap((s): [string, Place | null][] => {
       const p = this.of(f, s);
-      if (p) return [[key(s), p] as const];
-      return this.read(s.date) && this.seen.has(compact(f.code)) ? [[key(s), null] as const] : [];
+      if (p) return [[key(s), p]];
+      return this.read(s.date) && this.seen.has(compact(f.code)) ? [[key(s), null]] : [];
     }));
   }
   /** Chỗ Lịch dạy khác với lịch trong danh sách lớp. Không tự chọn bên nào đúng: lớp có thể do hai người dạy. */
