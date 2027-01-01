@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import * as api from "../api";
+import { tag } from "../core/mydtu";
 import { buildPages, campusChoices, CONTENT_FITS, creditInfo, DAY_PARTS, dayPart, defaultHeader, HOURS, hoursOf, presentCount, readLayout, weekday, type Layout } from "../core/logbook";
 import type { ClassRoom, Session } from "../core/types";
 import { isoToVn } from "../core/util";
@@ -59,7 +60,7 @@ export function LogbookView({ c, update, classes, edit: editClass }: ViewProps &
     update((d) => {
       for (const s of c.sessions) if (s.campus) for (const x of samePlace(s)) {
         const y = d.sessions.find((k) => k.id === x.id)!;
-        if (!y.campus && !y.room) Object.assign(y, { campus: s.campus, room: s.room });
+        if (!y.campus && !y.room) Object.assign(y, { campus: s.campus, room: s.room, auto: tag({ campus: s.campus, room: s.room ?? "" }) }); // chép sang, nên MyDTU được sửa lại
       }
     });
 

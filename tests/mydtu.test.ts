@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { createClass, defaultRules, makeColumn } from "../src/core/classroom";
 import { parseTemplate } from "../src/core/export";
-import { applyPlaces, findClass, findLink, looksWrong, mismatches, prepare, PlaceBook, readDate, readItem, readPlace, tidyCode, updateClass, type Fetched } from "../src/core/mydtu";
+import { applyPlaces, findClass, findLink, looksWrong, mismatches, ownPlaces, prepare, PlaceBook, readDate, readItem, readPlace, tidyCode, updateClass, type Fetched } from "../src/core/mydtu";
 import { diffRoster } from "../src/core/roster";
 
 const sv = (n: number) => ({ id: `SV${n}`, last: "Nguyễn Văn", first: `A${n}`, dob: "01/01/2005" });
@@ -86,11 +86,28 @@ test("đổi phòng thì cập nhật, chỗ tự nhập thì giữ", () => {
   c.sessions[1].room = "tự nhập";
   expect(diffRoster(c, empty).keptSessions.map((s) => s.room)).toEqual(["tự nhập"]);
   c.sessions[2].campus = "QT";
-  expect(applyPlaces(c, new Map([at(4, "2"), at(5, "2"), at(6, "2")]))).toBe(1);
+  expect(applyPlaces(c, new Map([at(4, "2"), at(5, "2")]))).toBe(1);
   expect(c.sessions.map((s) => s.room)).toEqual(["2", "tự nhập", undefined, undefined]);
   // Lịch dạy không có buổi đó: bỏ phòng ứng dụng từng điền, giữ chỗ tự nhập.
   expect(applyPlaces(c, new Map([["2027-01-04 13:00-15:00", null], ["2027-01-05 13:00-15:00", null]]))).toBe(1);
   expect(c.sessions.map((s) => s.room)).toEqual([undefined, "tự nhập", undefined, undefined]);
+});
+
+test("đã chọn địa điểm mà chưa có phòng thì MyDTU điền tiếp", () => {
+  const c = make();
+  const p = (campus: string, room: string) => ({ campus, room });
+  const all = new Map([4, 5, 6, 7].map((d) => [`2027-01-0${d} 13:00-15:00`, d < 6 ? p("Online", "46") : p("HKN", "504 E")] as const));
+  Object.assign(c.sessions[0], { campus: "Online", taken: true });
+  Object.assign(c.sessions[1], { campus: "Online", room: "12" });
+  Object.assign(c.sessions[2], { campus: "Online" });
+  Object.assign(c.sessions[3], { campus: "Online", taken: true });
+  expect(ownPlaces(c, all)).toEqual(["05/01: 12 Online → 46 Online", "07/01: Online → 504 E HKN"]);
+  applyPlaces(c, all);
+  const now = () => c.sessions.map((s) => `${s.campus} ${s.room ?? ""}`.trim());
+  expect(now()).toEqual(["Online 46", "Online 12", "HKN 504 E", "Online"]);
+  applyPlaces(c, all, true);
+  expect(now()).toEqual(["Online 46", "Online 46", "HKN 504 E", "HKN 504 E"]);
+  expect(ownPlaces(c, all)).toEqual([]);
 });
 
 test("cập nhật lớp giữ điểm danh, bỏ buổi đã huỷ chưa có dữ liệu", () => {

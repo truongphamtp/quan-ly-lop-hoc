@@ -160,11 +160,11 @@ export class PlaceBook {
   /** Chỗ Lịch dạy khác với lịch trong danh sách lớp. Không tự chọn bên nào đúng: lớp có thể do hai người dạy. */
   differences(f: Fetched): string[] {
     const mine = f.roster.sessions;
-    const show = (l: Slot[]) => {
+    const dates = (l: Slot[]) => {
       const t = [...l].sort((a, b) => (key(a) < key(b) ? -1 : 1)).map((s) => `${s.date.slice(8)}/${s.date.slice(5, 7)} ${s.time}`.trim());
       return t.slice(0, 6).join(", ") + (t.length > 6 ? ` và ${t.length - 6} buổi nữa` : "");
     };
-    const say = (l: Slot[], text: string) => (l.length ? [`${l.length} buổi ${text}: ${show(l)}`] : []);
+    const say = (l: Slot[], text: string) => (l.length ? [`${l.length} buổi ${text}: ${dates(l)}`] : []);
     const seen = this.seen.get(compact(f.code)) ?? [];
     const shown = mine.filter((s) => this.on(f, s).length);
     return [
@@ -172,6 +172,7 @@ export class PlaceBook {
       ...say(mine.filter((s) => this.read(s.date) && !shown.includes(s)), "có trong danh sách lớp nhưng không có trên Lịch dạy"),
       ...say(shown.filter((s) => !this.on(f, s).some((x) => !s.time || x.time === s.time)), "lệch giờ so với Lịch dạy"),
       ...say(shown.filter((s) => !this.of(f, s)), "chưa rõ phòng trên Lịch dạy"),
+      ...say(shown.filter((s) => this.of(f, s)?.room === ""), "Lịch dạy không ghi số phòng"),
     ];
   }
 }
@@ -179,12 +180,27 @@ export class PlaceBook {
 const slots = (f: Fetched): Slot[] => [...f.dates, ...f.roster.sessions];
 const place = (p: Place | null) => (p ? tag(p) : "");
 
-const tag = (p: Place) => `${p.campus}|${p.room}`;
+export const tag = (p: Place) => `${p.campus}|${p.room}`;
 /** Địa điểm do ứng dụng điền và người dùng chưa sửa. */
 export const isAutoPlace = (s: Session) => !!s.auto && s.auto === tag({ campus: s.campus ?? "", room: s.room ?? "" });
 
-/** Ghi phòng, địa điểm vào các buổi còn trống hoặc do ứng dụng điền. Chỗ người dùng tự nhập thì giữ. Trả về số buổi đã đổi. */
-export function applyPlaces(c: ClassRoom, places: Places): number {
+const has = (s: Session) => !!(s.campus || s.room);
+const show = (p: { campus?: string; room?: string }) => [p.room, p.campus].filter(Boolean).join(" ");
+/**
+ * Mới chọn địa điểm mà chưa ghi phòng thì để MyDTU điền tiếp: cùng địa điểm thì thêm số phòng,
+ * khác địa điểm thì chỉ thay khi buổi chưa diễn ra. Còn lại là chỗ người dùng tự nhập.
+ */
+const isOwn = (s: Session, p: Place) => has(s) && !isAutoPlace(s) && !(s.campus && !s.room && (s.campus === p.campus || !s.taken));
+
+/** Những buổi người dùng tự nhập khác với MyDTU. */
+export const ownPlaces = (c: ClassRoom, places: Places): string[] =>
+  c.sessions.flatMap((s) => {
+    const p = places.get(key(s));
+    return p && isOwn(s, p) && (s.campus !== p.campus || (s.room ?? "") !== p.room) ? [`${s.date.slice(8)}/${s.date.slice(5, 7)}: ${show(s)} → ${show(p)}`] : [];
+  });
+
+/** Ghi phòng, địa điểm theo MyDTU. Chỗ người dùng tự nhập thì giữ, trừ khi họ chọn thay (`all`). Trả về số buổi đã đổi. */
+export function applyPlaces(c: ClassRoom, places: Places, all = false): number {
   let n = 0;
   for (const s of c.sessions) {
     const p = places.get(key(s));
@@ -195,7 +211,7 @@ export function applyPlaces(c: ClassRoom, places: Places): number {
       delete s.auto;
       n++;
     }
-    if (!p || ((s.campus || s.room) && !isAutoPlace(s))) continue;
+    if (!p || (!all && isOwn(s, p))) continue;
     if (s.campus !== p.campus || (s.room ?? "") !== p.room) n++;
     s.campus = p.campus;
     s.room = p.room;
@@ -217,9 +233,9 @@ export const tidyCode = (code: string) => {
 /** Quá ít sinh viên trùng thì có thể là lớp khác: không tự đánh dấu huỷ lớp hàng loạt. */
 export const looksWrong = (c: ClassRoom, r: Roster) => diffRoster(c, r).overlap < 0.5;
 
-export function updateClass(c: ClassRoom, f: Fetched, places: Places, joined: string) {
+export function updateClass(c: ClassRoom, f: Fetched, places: Places, joined: string, all = false) {
   applyRoster(c, f.roster, { removeMissing: true, removeSessions: true, joined });
-  applyPlaces(c, places);
+  applyPlaces(c, places, all);
 }
 
 /** Liên kết tới trang nhập điểm của một cột, kèm chữ của liên kết và của hàng chứa nó. */

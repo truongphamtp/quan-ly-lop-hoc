@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
-import { applyPlaces, compact, findClass, looksWrong, readDate, tidyCode, updateClass, type Fetched, type Places } from "../core/mydtu";
+import { applyPlaces, compact, findClass, looksWrong, ownPlaces, readDate, tidyCode, updateClass, type Fetched, type Places } from "../core/mydtu";
 import { createClass, defaultRules, makeColumn } from "../core/classroom";
 import { diffRoster, parseRoster } from "../core/roster";
 import { findSubject, kindOf } from "../core/subjects";
@@ -18,6 +18,8 @@ interface Ready {
   places: Places;
   /** Chỗ hai trang của MyDTU ghi lịch khác nhau. */
   differ?: string[];
+  /** Thay cả phòng người dùng tự nhập. */
+  replace?: boolean;
   syllabus?: Syllabus;
   /** Đề cương mượn của lớp cùng môn, hoặc chưa được duyệt. */
   note?: string;
@@ -199,7 +201,7 @@ export function MyDtuDialog({ classes, onTake, onClose }: { classes: ClassRoom[]
     for (const r of taking) {
       const old = findClass(classes, r.f.code, term);
       if (old) out.edits.push({ id: old.id, edit: (c) => {
-        updateClass(c, r.f, r.places, today());
+        updateClass(c, r.f, r.places, today(), r.replace);
         // Chỉ nội dung các buổi còn trống; cột điểm của lớp đang dùng không tự đổi.
         if (r.syllabus && !hasSyllabus(c.syllabus)) applySyllabus(c, r.syllabus, { items: [], content: true, overwrite: false, mode: savedMode() });
       } });
@@ -265,15 +267,24 @@ export function MyDtuDialog({ classes, onTake, onClose }: { classes: ClassRoom[]
             <h3>Xem lại trước khi nhận</h3>
             {ready.map((r) => {
               const old = findClass(classes, r.f.code, term);
+              const own = old ? ownPlaces(old, r.places) : [];
               return (
-                <label className="row" key={r.f.code}>
+                <div key={r.f.code}>
+                <label className="row">
                   <input type="checkbox" checked={r.on} disabled={working} onChange={(e) => setReady(ready.map((y) => (y === r ? { ...y, on: e.target.checked } : y)))} />
                   <span className="grow"><b>{r.f.code}</b> {old?.name ?? findSubject(r.f.code)?.name ?? r.f.name}<br /><small>{describe(r)}</small>{r.differ?.map((x) => <span key={x}><br /><small style={{ color: "var(--red)" }}>{x}</small></span>)}{old && looksWrong(old, r.f.roster) && <><br /><small style={{ color: "var(--red)" }}>Quá nửa sinh viên đang học không có trong danh sách mới. Kiểm tra lại rồi mới chọn.</small></>}</span>
                   <small>{old ? "Cập nhật" : "Lớp mới"}</small>
                 </label>
+                {own.length > 0 && (
+                  <label className="row" style={{ marginLeft: 24 }}>
+                    <input type="checkbox" checked={!!r.replace} disabled={working || !r.on} onChange={(e) => setReady(ready.map((y) => (y === r ? { ...y, replace: e.target.checked } : y)))} />
+                    <small className="grow">Thay {own.length} chỗ bạn tự nhập khác với MyDTU ({own.slice(0, 4).join("; ")}{own.length > 4 ? "; …" : ""})</small>
+                  </label>
+                )}
+                </div>
               );
             })}
-            <small>Điểm danh, điểm và địa điểm bạn đã tự nhập được giữ nguyên.</small>
+            <small>Điểm danh và điểm được giữ nguyên. Buổi đã chọn địa điểm mà chưa có phòng sẽ được điền theo MyDTU.</small>
           </div>
         )}
         {syllabuses.map((s) => <div className="note ok" key={s.code + s.title}>Đã nhận đề cương {s.code || s.title}: {forSyllabus(s).length + ready.filter((r) => r.on && !findClass(classes, r.f.code, term) && sameSubject(s, r.f.code)).length} lớp cùng môn sẽ dùng.</div>)}
