@@ -37,15 +37,34 @@ test("đọc buổi học và mã lớp", () => {
   expect(["IB 404 F", "MGT 396 N", "IB404SA"].map(tidyCode)).toEqual(["IB404F", "MGT396N", "IB404SA"]);
 });
 
-test("biết phòng một buổi thì suy ra các buổi cùng mã phòng", () => {
+test("phòng lấy từ chính buổi đó, mã phòng chỉ dùng cho tuần không đọc được", () => {
   const f = fetched();
   const book = new PlaceBook([f]);
   book.learn([item(4, "P. Online 51, Online"), item(4, "P. 1, 209 Phan Thanh", "IB 404 SC")]);
   expect(book.of(f, day(5))).toEqual({ campus: "Online", room: "51" });
-  expect(book.missing()).toEqual(["2027-01-06", "2027-01-07"]);
-  book.learn([item(6, "P. 504, Hòa Khánh Nam - Tòa Nhà E"), item(7, "P. 2, 209 Phan Thanh")]);
+  expect(book.missing().length).toBe(8);
+  book.learn([item(5, "P. 52, 209 Phan Thanh"), item(6, "P. 504, Hòa Khánh Nam - Tòa Nhà E")], ["2027-01-04", "2027-01-10"]);
   expect(book.missing()).toEqual([]);
-  expect(book.places(f).size).toBe(4);
+  expect(book.of(f, day(5))).toEqual({ campus: "PT", room: "52" });
+  expect([...book.places(f).values()].map((p) => p?.room)).toEqual(["51", "52", "504 E", undefined]);
+  expect(book.differences(f)).toEqual(["1 buổi có trong danh sách lớp nhưng không có trên Lịch dạy: 07/01 13:00-15:00"]);
+});
+
+test("ô ngày dạy không tải được, giờ lệch, buổi dời ngày, hai phòng cùng lúc", () => {
+  const f = { ...fetched(), dates: [] };
+  const book = new PlaceBook([f]);
+  expect(book.missing().length).toBe(4);
+  const late = { ...item(4, ""), subject: "IB 404 SA | Môn | P. 3, 209 Phan Thanh | 13:15-15:00" };
+  book.learn([late, item(5, "P. 1, 209 Phan Thanh"), item(5, "P. 2, 209 Phan Thanh"), item(6, "P. 1, 209 Phan Thanh"), item(8, "P. 1, 209 Phan Thanh")], ["2027-01-04", "2027-01-10"]);
+  expect(book.of(f, day(4))?.room).toBe("3");
+  expect(book.of(f, day(5))).toBeUndefined();
+  expect(book.differences(f).map((x) => x.replace(/ 13:.*/, ""))).toEqual([
+    "1 buổi có trên Lịch dạy nhưng không có trong danh sách lớp: 08/01",
+    "1 buổi có trong danh sách lớp nhưng không có trên Lịch dạy: 07/01",
+    "1 buổi lệch giờ so với Lịch dạy: 04/01",
+    "1 buổi chưa rõ phòng trên Lịch dạy: 05/01",
+  ]);
+  expect(readDate({ text: "4/1/2027 (7:00-9:00)", facility: "" })?.time).toBe("07:00-09:00");
 });
 
 test("chỉ có chữ trên lịch, không có ngày", () => {
@@ -54,7 +73,7 @@ test("chỉ có chữ trên lịch, không có ngày", () => {
   const s = (room: string) => `IB 404 SA | Môn | P. ${room}, 209 Phan Thanh | 13:00-15:00`;
   book.learnTitles([s("1"), s("1")], "2027-01-04", "2027-01-05");
   book.learnTitles([s("2"), s("3")], "2027-01-08", "2027-01-08");
-  expect(book.missing()).toEqual(["2027-01-08"]);
+  expect([4, 5, 8].map((d) => book.of(f, day(d))?.room)).toEqual(["1", "1", undefined]);
 });
 
 test("đổi phòng thì cập nhật, chỗ tự nhập thì giữ", () => {
@@ -69,6 +88,9 @@ test("đổi phòng thì cập nhật, chỗ tự nhập thì giữ", () => {
   c.sessions[2].campus = "QT";
   expect(applyPlaces(c, new Map([at(4, "2"), at(5, "2"), at(6, "2")]))).toBe(1);
   expect(c.sessions.map((s) => s.room)).toEqual(["2", "tự nhập", undefined, undefined]);
+  // Lịch dạy không có buổi đó: bỏ phòng ứng dụng từng điền, giữ chỗ tự nhập.
+  expect(applyPlaces(c, new Map([["2027-01-04 13:00-15:00", null], ["2027-01-05 13:00-15:00", null]]))).toBe(1);
+  expect(c.sessions.map((s) => s.room)).toEqual([undefined, "tự nhập", undefined, undefined]);
 });
 
 test("cập nhật lớp giữ điểm danh, bỏ buổi đã huỷ chưa có dữ liệu", () => {

@@ -6,7 +6,7 @@ import { sameName } from "./syllabus";
 import { fillTemplate, guessColumn, type Fill, type Template } from "./export";
 import { splitCode } from "./subjects";
 import { termKey } from "./term";
-import { plain } from "./util";
+import { plain, tidyTime } from "./util";
 
 export interface Place {
   campus: string;
@@ -54,7 +54,7 @@ export const compact = (code: string) => plain(code).replace(/ /g, "").toUpperCa
 /** "MGT 396 N | Tranh Tài Giải Pháp PBL | P. 407, 209 Phan Thanh | 17:45-21:00" */
 export function readItem(x: CalendarItem) {
   const parts = x.subject.split("|").map((s) => s.trim());
-  const time = parts[parts.length - 1]?.match(/^\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}$/) ? parts.pop()!.replace(/\s/g, "") : x.time;
+  const time = parts[parts.length - 1]?.match(/^\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}$/) ? tidyTime(parts.pop()!) : x.time;
   return {
     code: compact(parts[0] ?? ""),
     classId: x.id.match(/^(\d+)_/)?.[1] ?? "",
@@ -72,7 +72,7 @@ export interface DateOption {
 export function readDate(x: DateOption) {
   const m = x.text.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})\s*\(\s*(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})\s*\)/);
   const two = (s: string) => s.padStart(2, "0");
-  return m ? { date: `${m[3]}-${two(m[2])}-${two(m[1])}`, time: `${m[4]}-${m[5]}`, facility: /^[1-9]\d*$/.test(x.facility) ? x.facility : "" } : null;
+  return m ? { date: `${m[3]}-${two(m[2])}-${two(m[1])}`, time: tidyTime(`${m[4]}-${m[5]}`), facility: /^[1-9]\d*$/.test(x.facility) ? x.facility : "" } : null;
 }
 
 export interface Fetched {
@@ -84,20 +84,41 @@ export interface Fetched {
 }
 
 const key = (s: { date: string; time: string }) => `${s.date} ${s.time}`;
-export type Places = Map<string, Place>;
+/** null: đã xem Lịch dạy mà không thấy phòng của buổi đó. */
+export type Places = Map<string, Place | null>;
 
-/** Gom phòng đọc được từ Lịch dạy: theo buổi của lớp, và theo mã phòng. */
+interface Slot {
+  date: string;
+  time: string;
+}
+const minutes = (t: string) => t.split("-").map((x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5)));
+/** Cùng ngày và giờ giao nhau: hai trang có thể ghi lệch nhau vài phút. Thiếu giờ thì chỉ xét ngày. */
+const meets = (a: Slot, b: Slot) => {
+  if (a.date !== b.date) return false;
+  if (!a.time || !b.time) return true;
+  const [[a1, a2], [b1, b2]] = [minutes(a.time), minutes(b.time)];
+  return a1 < b2 && b1 < a2;
+};
+
+/**
+ * Gom phòng đọc được từ Lịch dạy. Phòng của buổi nào lấy từ chính buổi đó trên lịch;
+ * mã phòng chỉ dùng cho tuần không đọc được, vì suy ra từ buổi khác có thể sai.
+ */
 export class PlaceBook {
-  private direct = new Map<string, Place>();
+  private seen = new Map<string, (Slot & { place: Place | null })[]>();
+  private guessed = new Map<string, Place>();
   private rooms = new Map<string, Place>();
+  private weeks: [string, string][] = [];
   constructor(private list: Fetched[]) {}
 
-  learn(items: CalendarItem[]) {
+  /** `week`: lịch của tuần này đã đọc đủ. */
+  learn(items: CalendarItem[], week?: [string, string]) {
+    if (week) this.weeks.push(week);
     for (const x of items.map(readItem)) {
-      if (!x.place) continue;
-      this.direct.set(`${x.code} ${key(x)}`, x.place);
+      const mine = this.seen.get(x.code) ?? [];
+      if (!mine.some((y) => key(y) === key(x) && place(y.place) === place(x.place))) this.seen.set(x.code, [...mine, x]);
       const d = this.list.find((f) => compact(f.code) === x.code)?.dates.find((y) => key(y) === key(x));
-      if (d?.facility) this.rooms.set(d.facility, x.place);
+      if (d?.facility && x.place) this.rooms.set(d.facility, x.place);
     }
   }
   /**
@@ -107,26 +128,56 @@ export class PlaceBook {
   learnTitles(titles: string[], from: string, to: string) {
     const seen = titles.map((subject) => readItem({ id: "", subject, date: "", time: "" }));
     for (const f of this.list)
-      for (const d of f.dates.filter((x) => x.date >= from && x.date <= to)) {
+      for (const d of slots(f).filter((x) => x.date >= from && x.date <= to)) {
         const places = seen.filter((x) => x.place && x.code === compact(f.code) && x.time === d.time).map((x) => x.place!);
-        if (places.length && places.every((p) => tag(p) === tag(places[0]))) this.direct.set(`${compact(f.code)} ${key(d)}`, places[0]);
+        if (places.length && places.every((p) => tag(p) === tag(places[0]))) this.guessed.set(`${compact(f.code)} ${key(d)}`, places[0]);
       }
   }
-  of(f: Fetched, s: { date: string; time: string }): Place | undefined {
-    const d = f.dates.find((x) => key(x) === key(s));
-    return this.direct.get(`${compact(f.code)} ${key(s)}`) ?? (d?.facility ? this.rooms.get(d.facility) : undefined);
+  private read = (date: string) => this.weeks.some(([a, b]) => date >= a && date <= b);
+  private on(f: Fetched, s: Slot) {
+    const near = (this.seen.get(compact(f.code)) ?? []).filter((x) => meets(x, s));
+    const exact = near.filter((x) => key(x) === key(s));
+    return exact.length ? exact : near;
   }
-  /** Ngày của các buổi chưa biết phòng. */
+  of(f: Fetched, s: Slot): Place | undefined {
+    const found = this.on(f, s).flatMap((x) => x.place ?? []);
+    if (found.length) return found.every((p) => tag(p) === tag(found[0])) ? found[0] : undefined;
+    if (this.read(s.date)) return undefined;
+    const d = f.dates.find((x) => key(x) === key(s));
+    return this.guessed.get(`${compact(f.code)} ${key(s)}`) ?? (d?.facility ? this.rooms.get(d.facility) : undefined);
+  }
+  /** Ngày của các buổi nằm trong tuần chưa đọc. */
   missing(): string[] {
-    return this.list.flatMap((f) => f.dates.filter((d) => !this.of(f, d)).map((d) => d.date)).sort();
+    return this.list.flatMap((f) => slots(f).map((d) => d.date)).filter((d) => !this.read(d)).sort();
   }
   places(f: Fetched): Places {
     return new Map(f.roster.sessions.flatMap((s) => {
       const p = this.of(f, s);
-      return p ? [[key(s), p] as const] : [];
+      if (p) return [[key(s), p] as const];
+      return this.read(s.date) && this.seen.has(compact(f.code)) ? [[key(s), null] as const] : [];
     }));
   }
+  /** Chỗ Lịch dạy khác với lịch trong danh sách lớp. Không tự chọn bên nào đúng: lớp có thể do hai người dạy. */
+  differences(f: Fetched): string[] {
+    const mine = f.roster.sessions;
+    const show = (l: Slot[]) => {
+      const t = [...l].sort((a, b) => (key(a) < key(b) ? -1 : 1)).map((s) => `${s.date.slice(8)}/${s.date.slice(5, 7)} ${s.time}`.trim());
+      return t.slice(0, 6).join(", ") + (t.length > 6 ? ` và ${t.length - 6} buổi nữa` : "");
+    };
+    const say = (l: Slot[], text: string) => (l.length ? [`${l.length} buổi ${text}: ${show(l)}`] : []);
+    const seen = this.seen.get(compact(f.code)) ?? [];
+    const shown = mine.filter((s) => this.on(f, s).length);
+    return [
+      ...say(seen.filter((x, i) => !mine.some((s) => meets(s, x)) && seen.findIndex((y) => key(y) === key(x)) === i), "có trên Lịch dạy nhưng không có trong danh sách lớp"),
+      ...say(mine.filter((s) => this.read(s.date) && !shown.includes(s)), "có trong danh sách lớp nhưng không có trên Lịch dạy"),
+      ...say(shown.filter((s) => !this.on(f, s).some((x) => !s.time || x.time === s.time)), "lệch giờ so với Lịch dạy"),
+      ...say(shown.filter((s) => !this.of(f, s)), "chưa rõ phòng trên Lịch dạy"),
+    ];
+  }
 }
+/** Mọi buổi của lớp: ô chọn ngày trên trang có thể không tải được, khi đó vẫn còn lịch trong file. */
+const slots = (f: Fetched): Slot[] => [...f.dates, ...f.roster.sessions];
+const place = (p: Place | null) => (p ? tag(p) : "");
 
 const tag = (p: Place) => `${p.campus}|${p.room}`;
 /** Địa điểm do ứng dụng điền và người dùng chưa sửa. */
@@ -137,6 +188,13 @@ export function applyPlaces(c: ClassRoom, places: Places): number {
   let n = 0;
   for (const s of c.sessions) {
     const p = places.get(key(s));
+    if (p === null && isAutoPlace(s)) {
+      // Phòng ứng dụng điền lần trước không còn đúng với lịch.
+      delete s.campus;
+      delete s.room;
+      delete s.auto;
+      n++;
+    }
     if (!p || ((s.campus || s.room) && !isAutoPlace(s))) continue;
     if (s.campus !== p.campus || (s.room ?? "") !== p.room) n++;
     s.campus = p.campus;

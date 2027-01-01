@@ -239,6 +239,14 @@ export async function call<T>(f: (...a: never[]) => T, ...args: unknown[]): Prom
 
 export const look = () => call(readPage);
 
+const range = (x: Page) => (x.week.match(/\d{1,2}\/\d{1,2}\/\d{4}/g) ?? []).map((d) => d.split("/").reverse().map((n) => n.padStart(2, "0")).join("-"));
+/** Các buổi thuộc tuần đang hiện; dữ liệu của tuần trước có thể còn sót. */
+const inWeek = (p: Page) => {
+  const [a, b] = range(p);
+  return p.items.filter((x) => x.date >= a && x.date <= b);
+};
+const complete = (p: Page) => range(p).length === 2 && inWeek(p).length >= p.titles.length;
+
 export class Stopped extends Error {}
 export class SignedOut extends Error {
   constructor() {
@@ -306,10 +314,15 @@ export class Visit {
   private async step(way: "next" | "prev") {
     await this.do({ week: way });
     const p = await this.until((x) => !!x.week, "lịch dạy của tuần");
-    if (p.items.length) return p;
-    // Tuần trống thật, hoặc trang đã vẽ mà dữ liệu chưa kịp nạp: xem lại một lần.
-    await pause(700);
-    return this.until((x) => !!x.week, "lịch dạy của tuần");
+    return this.settled(p);
+  }
+  /** Khung tuần mới hiện trước, dữ liệu nạp sau: chờ đến khi số buổi đọc được khớp với số ô trên lưới. */
+  private async settled(p: Page) {
+    for (let i = 0; i < 12 && !(complete(p) && (p.titles.length || i > 1)); i++) {
+      await pause(350);
+      p = await this.until((x) => !!x.week, "lịch dạy của tuần");
+    }
+    return p;
   }
 
   /** Danh sách sinh viên và ngày học của một lớp. */
@@ -418,22 +431,23 @@ export class Visit {
     return null;
   }
 
-  /** Xem lịch dạy từng tuần cho đến khi biết phòng của mọi buổi. */
+  /** Xem lịch dạy của mọi tuần có buổi học. */
   async places(list: Fetched[]): Promise<PlaceBook> {
     const book = new PlaceBook(list);
     if (!book.missing().length) return book;
     this.say("Đang đọc phòng và cơ sở trên Lịch dạy…");
     await mydtu.open(CALENDAR);
     let p = await this.until((x) => x.page.endsWith("instructorcalendar") && !!x.week, "lịch dạy");
-    const range = (x: Page) => (x.week.match(/\d{1,2}\/\d{1,2}\/\d{4}/g) ?? []).map((d) => d.split("/").reverse().map((n) => n.padStart(2, "0")).join("-"));
     if (range(p).length !== 2) {
       await this.do({ week: "show" });
       p = await this.until((x) => range(x).length === 2, "lịch theo tuần");
     }
+    p = await this.settled(p);
     const learn = () => {
-      book.learn(p.items);
       const [a, b] = range(p);
-      if (p.titles.length && !p.items.some((x) => x.date >= a && x.date <= b)) book.learnTitles(p.titles, a, b);
+      if (complete(p)) return book.learn(inWeek(p), [a, b]);
+      book.learn(inWeek(p));
+      book.learnTitles(p.titles, a, b);
     };
     learn();
     const [start, stop] = range(p);

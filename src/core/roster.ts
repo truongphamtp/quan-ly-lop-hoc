@@ -1,5 +1,5 @@
 import type { Cell, ClassRoom, Session, Sheet, Student } from "./types";
-import { baseName, newId, plain, today } from "./util";
+import { baseName, newId, plain, tidyTime, today } from "./util";
 
 export interface RosterRow {
   id: string;
@@ -45,8 +45,8 @@ export function findHeader(rows: Cell[][]) {
 function parseSession(header: string) {
   const m = header.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
   if (!m) return null;
-  const time = header.match(/\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}/)?.[0].replace(/\s/g, "") ?? "";
-  return { date: `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`, time };
+  const time = header.match(/\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}/)?.[0] ?? "";
+  return { date: `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`, time: time && tidyTime(time) };
 }
 
 export function parseRoster(sheet: Sheet, fileName: string): Roster {

@@ -16,6 +16,8 @@ import { TermPicker } from "./TermPicker";
 interface Ready {
   f: Fetched;
   places: Places;
+  /** Chỗ hai trang của MyDTU ghi lịch khác nhau. */
+  differ?: string[];
   syllabus?: Syllabus;
   /** Đề cương mượn của lớp cùng môn, hoặc chưa được duyệt. */
   note?: string;
@@ -173,7 +175,7 @@ export function MyDtuDialog({ classes, onTake, onClose }: { classes: ClassRoom[]
       const plan = hasSyllabus(own?.syllabus) ? own : (full.find((x) => x.approved) ?? full[0] ?? own);
       const syllabus = hasSyllabus(old?.syllabus) ? undefined : plan?.syllabus;
       const note = !syllabus ? "" : !hasSyllabus(syllabus) ? "đề cương trên MyDTU chưa có nội dung" : plan !== own ? "đề cương của lớp cùng môn" : own!.approved ? "có đề cương" : "có đề cương, chưa duyệt trên MyDTU";
-      return { f, places: book?.places(f) ?? new Map(), syllabus, note, on: !old || !looksWrong(old, f.roster) };
+      return { f, places: book?.places(f) ?? new Map(), differ: book?.differences(f), syllabus, note, on: !old || !looksWrong(old, f.roster) };
     }));
   });
   const current = async () => {
@@ -212,7 +214,8 @@ export function MyDtuDialog({ classes, onTake, onClose }: { classes: ClassRoom[]
   const describe = (r: Ready) => {
     const old = findClass(classes, r.f.code, term);
     const { students, sessions } = r.f.roster;
-    const rooms = r.places.size ? `, biết phòng ${r.places.size}/${sessions.length} buổi` : sessions.length ? ", chưa có phòng" : "";
+    const known = [...r.places.values()].filter((p) => p).length;
+    const rooms = known ? `, biết phòng ${known}/${sessions.length} buổi` : sessions.length ? ", chưa có phòng" : "";
     const plan = r.note ? `, ${r.note}` : "";
     if (!old) return `${students.length} sinh viên, ${sessions.length} buổi${rooms}${plan}`;
     const d = diffRoster(old, r.f.roster);
@@ -265,7 +268,7 @@ export function MyDtuDialog({ classes, onTake, onClose }: { classes: ClassRoom[]
               return (
                 <label className="row" key={r.f.code}>
                   <input type="checkbox" checked={r.on} disabled={working} onChange={(e) => setReady(ready.map((y) => (y === r ? { ...y, on: e.target.checked } : y)))} />
-                  <span className="grow"><b>{r.f.code}</b> {old?.name ?? findSubject(r.f.code)?.name ?? r.f.name}<br /><small>{describe(r)}</small>{old && looksWrong(old, r.f.roster) && <><br /><small style={{ color: "var(--red)" }}>Quá nửa sinh viên đang học không có trong danh sách mới. Kiểm tra lại rồi mới chọn.</small></>}</span>
+                  <span className="grow"><b>{r.f.code}</b> {old?.name ?? findSubject(r.f.code)?.name ?? r.f.name}<br /><small>{describe(r)}</small>{r.differ?.map((x) => <span key={x}><br /><small style={{ color: "var(--red)" }}>{x}</small></span>)}{old && looksWrong(old, r.f.roster) && <><br /><small style={{ color: "var(--red)" }}>Quá nửa sinh viên đang học không có trong danh sách mới. Kiểm tra lại rồi mới chọn.</small></>}</span>
                   <small>{old ? "Cập nhật" : "Lớp mới"}</small>
                 </label>
               );

@@ -44,3 +44,6 @@ export function findEmail(raw: string): string {
   const m = raw.replace(/[\u200b-\u200d\ufeff]/g, "").match(/[^\s<>,;:"'()[\]]+@[^\s<>,;:"'()[\]]*/);
   return m ? m[0].replace(/\.+$/, "").toLowerCase() : "";
 }
+
+/** "7:00 - 9:00" → "07:00-09:00", để cùng một buổi ở hai trang ghép được với nhau. */
+export const tidyTime = (t: string) => t.split("-").map((x) => x.trim().padStart(5, "0")).join("-");
